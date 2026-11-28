@@ -1,4 +1,5 @@
 import { aqiCategory } from "@/lib/air/aqi";
+import { cleanestWindow, inWindow, nextHours, type CleanWindow } from "@/lib/air/bestTime";
 import { hourLabel, localHour, windowLabel } from "@/lib/air/time";
 import type { AirSnapshot, AqiCategory, HourlyPoint } from "@/lib/types";
 
@@ -28,7 +29,7 @@ export interface Window {
 
 export interface DayOutlook {
   slots: HourSlot[];
-  /** Cleanest daytime window to be outdoors. */
+  /** Cleanest daytime window to be outdoors (the shared `cleanestWindow`). */
   goOut: (Window & { pm25: number; category: AqiCategory; safe: boolean }) | null;
   /** Worst windows: keep windows shut, stay in. */
   stayIn: Window[];
@@ -37,45 +38,40 @@ export interface DayOutlook {
 }
 
 const HOUR = 3600_000;
-const DAYTIME = (h: number): boolean => h >= 6 && h <= 20;
-const SAFE: ReadonlySet<AqiCategory> = new Set(["good", "satisfactory"]);
-
-/** The next `n` hourly points, starting with the current hour. */
-export function upcoming(hourly: HourlyPoint[], now: Date, n = 24): HourlyPoint[] {
-  const start = now.getTime() - HOUR;
-  return hourly.filter((p) => Date.parse(p.time) > start).slice(0, n);
-}
 
 /**
- * Classify each hour. In cities where every hour is unhealthy, absolute thresholds would mark the whole day red
- * and tell families nothing, so verdicts are relative within the day:
- *   best  = the cleanest daytime hours (bottom quintile, at least 2)
- *   avoid = the dirtiest 30% of hours, unless the air is actually Good/Satisfactory
+ * Classify each hour:
+ *   best  = the hours of the day's cleanest daylight window (`cleanestWindow`), so every screen agrees
+ *   avoid = the dirtiest 30% of hours, unless the air is actually Good/Satisfactory. Verdicts are relative within
+ *           the day: in cities where every hour is unhealthy, absolute thresholds would mark it all red.
  *   okay  = everything else
  */
-export function classifyHours(points: HourlyPoint[], utcOffsetSeconds: number, now: Date): HourSlot[] {
+export function classifyHours(
+  points: HourlyPoint[],
+  utcOffsetSeconds: number,
+  now: Date,
+  best: Pick<CleanWindow, "startMs" | "hours"> | null,
+): HourSlot[] {
   if (points.length === 0) return [];
   const sorted = points.map((p) => p.pm25).sort((a, b) => a - b);
   const avoidFrom = sorted[Math.floor(sorted.length * 0.7)] ?? Infinity;
-  const daytime = points
-    .map((p, i) => ({ i, pm25: p.pm25, h: localHour(p.time, utcOffsetSeconds) }))
-    .filter((x) => DAYTIME(x.h))
-    .sort((a, b) => a.pm25 - b.pm25);
-  const bestCount = Math.max(2, Math.ceil(daytime.length * 0.2));
-  const best = new Set(daytime.slice(0, bestCount).map((x) => x.i));
   const nowMs = now.getTime();
   const localDate = (ms: number): string => new Date(ms + utcOffsetSeconds * 1000).toISOString().slice(0, 10);
   const today = localDate(nowMs);
 
-  return points.map((p, i) => {
+  return points.map((p) => {
     const category = aqiCategory(p.aqi);
     const clean = category === "good" || category === "satisfactory";
-    const verdict: Verdict = best.has(i) ? "best" : p.pm25 >= avoidFrom && !clean ? "avoid" : "okay";
+    const verdict: Verdict = inWindow(best, p.time)
+      ? "best"
+      : p.pm25 >= avoidFrom && !clean
+        ? "avoid"
+        : "okay";
     const t = Date.parse(p.time);
     return {
       time: p.time,
       hour: localHour(p.time, utcOffsetSeconds),
-      tomorrow: localDate(Date.parse(p.time)) !== today,
+      tomorrow: localDate(t) !== today,
       pm25: Math.round(p.pm25),
       aqi: p.aqi,
       category,
@@ -109,28 +105,19 @@ export function mergeWindows(slots: HourSlot[], verdict: Verdict): Window[] {
 
 /** Everything the dashboard needs to explain today's timing in plain words. */
 export function dayOutlook(air: AirSnapshot, now: Date = new Date()): DayOutlook {
-  const slots = classifyHours(upcoming(air.hourly, now), air.utcOffsetSeconds, now);
-  const bestWindows = mergeWindows(slots, "best");
-  // pick the best window with the lowest average PM2.5
-  let goOut: DayOutlook["goOut"] = null;
-  for (const w of bestWindows) {
-    const inWindow = slots
-      .filter((s) => s.verdict === "best")
-      .filter((s) => {
-        const offset = (s.hour - w.start + 24) % 24;
-        return offset < w.length;
-      });
-    const avg = Math.round(inWindow.reduce((a, s) => a + s.pm25, 0) / Math.max(1, inWindow.length));
-    const worst = inWindow.reduce<HourSlot | undefined>((a, s) => (!a || s.aqi > a.aqi ? s : a), undefined);
-    if (!goOut || avg < goOut.pm25) {
-      goOut = {
-        ...w,
-        pm25: avg,
-        category: worst?.category ?? "moderate",
-        safe: worst ? SAFE.has(worst.category) : false,
-      };
-    }
-  }
+  const best = cleanestWindow(air, now);
+  const slots = classifyHours(nextHours(air, now), air.utcOffsetSeconds, now, best);
+  const goOut: DayOutlook["goOut"] = best
+    ? {
+        start: best.startHour,
+        length: best.hours,
+        tomorrow: best.tomorrow,
+        label: best.label,
+        pm25: best.pm25,
+        category: best.category,
+        safe: best.safe,
+      }
+    : null;
   const stayIn = mergeWindows(slots, "avoid");
   const parts: string[] = [];
   if (goOut) parts.push(`${goOut.safe ? "Go out" : "Least bad time outside"}: ${goOut.label}.`);

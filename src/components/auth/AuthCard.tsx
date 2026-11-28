@@ -1,161 +1,53 @@
 "use client";
 
-import { ArrowRight, Eye, EyeOff, Loader2 } from "lucide-react";
+import { ArrowRight, Loader2 } from "lucide-react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
-import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { useId } from "react";
+import { errorProps, Field, inputClass, PasswordInput } from "@/components/auth/fields";
 import { GoogleMark } from "@/components/auth/GoogleMark";
+import { useAuthForm, type AuthMode } from "@/components/auth/useAuthForm";
 import { Segmented } from "@/components/ui/Segmented";
-import {
-  AccountExistsError,
-  SignInSchema,
-  SignUpSchema,
-  resetPassword,
-  signInWithEmail,
-  signInWithGoogle,
-  signUpWithEmail,
-} from "@/lib/firebase/auth";
 import { isFirebaseConfigured } from "@/lib/firebase/config";
 import { useCloudStatus } from "@/lib/firebase/sync";
 import { SAMPLE_PROFILE, useProfile } from "@/lib/profile/store";
 
-type Mode = "signin" | "signup";
-type Errors = Partial<Record<"name" | "email" | "password" | "form", string>>;
-
-function Field({
-  label,
-  error,
-  children,
-  id,
-  hint,
-}: {
-  label: string;
-  error?: string;
-  children: ReactNode;
-  id: string;
-  hint?: ReactNode;
-}) {
-  return (
-    <div>
-      <div className="mb-1.5 flex items-baseline justify-between">
-        <label htmlFor={id} className="text-label font-medium">
-          {label}
-        </label>
-        {hint}
-      </div>
-      {children}
-      {error && (
-        <p id={`${id}-error`} className="mt-1.5 text-caption text-bad">
-          {error}
-        </p>
-      )}
-    </div>
-  );
-}
-
-const input =
-  "w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-[15px] transition-colors duration-200 placeholder:text-muted/70 focus:border-ink focus:outline-none aria-[invalid=true]:border-bad";
+const COPY: Record<AuthMode, { title: string; lead: string; submit: string }> = {
+  signin: {
+    title: "Welcome back",
+    lead: "Sign in to see your family's plan on any device.",
+    submit: "Sign in",
+  },
+  signup: {
+    title: "Create your account",
+    lead: "Save your household and progress, and pick up on any device.",
+    submit: "Create account",
+  },
+};
 
 /** Sign in / create account form with Google, inline validation and guest access. */
 export function AuthCard() {
-  const router = useRouter();
-  const params = useSearchParams();
   const cloud = useCloudStatus();
-  const { save } = useProfile();
-  const [mode, setMode] = useState<Mode>(params.get("mode") === "signup" ? "signup" : "signin");
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [show, setShow] = useState(false);
-  const [errors, setErrors] = useState<Errors>({});
-  const [busy, setBusy] = useState<"email" | "google" | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const form = useAuthForm();
+  const { mode, values, errors, busy, notice } = form;
   const ids = { name: useId(), email: useId(), password: useId() };
-  const next = params.get("next")?.startsWith("/") ? params.get("next")! : "/";
 
-  const finish = (): void => router.push(next);
+  if (cloud.state === "ready" && !cloud.isAnonymous) return <SignedIn who={cloud.email ?? cloud.name} />;
 
-  const onSubmit = async (e: FormEvent): Promise<void> => {
-    e.preventDefault();
-    setNotice(null);
-    const parsed =
-      mode === "signup"
-        ? SignUpSchema.safeParse({ name, email, password })
-        : SignInSchema.safeParse({ email, password });
-    if (!parsed.success) {
-      const next: Errors = {};
-      for (const issue of parsed.error.issues) next[issue.path[0] as keyof Errors] ??= issue.message;
-      setErrors(next);
-      return;
-    }
-    setErrors({});
-    setBusy("email");
-    try {
-      if (mode === "signup") await signUpWithEmail({ name, email, password });
-      else await signInWithEmail({ email, password });
-      finish();
-    } catch (err) {
-      if (err instanceof AccountExistsError) {
-        // Same email, wrong or different password: move them to sign-in with the email kept.
-        setMode("signin");
-        setPassword("");
-        setNotice(err.message);
-        return;
-      }
-      setErrors({ form: (err as Error).message });
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const onGoogle = async (): Promise<void> => {
-    setErrors({});
-    setBusy("google");
-    try {
-      await signInWithGoogle();
-      finish();
-    } catch (err) {
-      setErrors({ form: (err as Error).message });
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const onForgot = async (): Promise<void> => {
-    setErrors({});
-    try {
-      await resetPassword(email);
-      setNotice(`We've sent a reset link to ${email.trim()}. Check your inbox.`);
-    } catch (err) {
-      setErrors({ email: (err as Error).message });
-    }
-  };
-
-  if (cloud.state === "ready" && !cloud.isAnonymous) {
-    return (
-      <div className="animate-in w-full max-w-sm text-center">
-        <h1 className="text-2xl font-medium tracking-tight">You&apos;re signed in</h1>
-        <p className="mt-2 text-muted">{cloud.email ?? cloud.name}</p>
-        <Link
-          href="/"
-          className="mt-6 inline-flex items-center gap-2 rounded-full bg-brand px-5 py-2.5 text-label font-medium text-onbrand"
-        >
-          Go to your dashboard <ArrowRight className="h-4 w-4" aria-hidden="true" />
-        </Link>
-      </div>
-    );
-  }
+  const forgotLink = (
+    <button
+      type="button"
+      onClick={() => void form.forgot()}
+      className="text-caption text-muted underline-offset-2 hover:text-ink hover:underline"
+    >
+      Forgot password?
+    </button>
+  );
 
   return (
     <div className="animate-in w-full max-w-sm">
-      <h1 className="text-[28px] font-medium tracking-tight">
-        {mode === "signin" ? "Welcome back" : "Create your account"}
-      </h1>
-      <p className="mt-1.5 text-muted">
-        {mode === "signin"
-          ? "Sign in to see your family's plan on any device."
-          : "Save your household and progress, and pick up on any device."}
-      </p>
+      <h1 className="text-[28px] font-medium tracking-tight">{COPY[mode].title}</h1>
+      <p className="mt-1.5 text-muted">{COPY[mode].lead}</p>
 
       {!isFirebaseConfigured() && (
         <p
@@ -168,14 +60,10 @@ export function AuthCard() {
       )}
 
       <div className="mt-6">
-        <Segmented<Mode>
+        <Segmented<AuthMode>
           label="Account"
           value={mode}
-          onChange={(m) => {
-            setMode(m);
-            setErrors({});
-            setNotice(null);
-          }}
+          onChange={form.setMode}
           options={[
             { value: "signin", label: "Sign in" },
             { value: "signup", label: "Create account" },
@@ -185,7 +73,7 @@ export function AuthCard() {
 
       <button
         type="button"
-        onClick={() => void onGoogle()}
+        onClick={() => void form.google()}
         disabled={busy !== null}
         className="mt-6 flex w-full items-center justify-center gap-3 rounded-xl border border-line bg-surface px-4 py-2.5 text-[15px] font-medium transition-colors duration-200 hover:bg-subtle disabled:opacity-60"
       >
@@ -201,18 +89,17 @@ export function AuthCard() {
         <span className="h-px flex-1 bg-line" /> or with email <span className="h-px flex-1 bg-line" />
       </div>
 
-      <form onSubmit={(e) => void onSubmit(e)} noValidate className="space-y-4">
+      <form onSubmit={(e) => void form.submit(e)} noValidate className="space-y-4">
         {mode === "signup" && (
           <Field label="Your name" id={ids.name} error={errors.name}>
             <input
               id={ids.name}
-              className={input}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
+              className={inputClass}
+              value={values.name}
+              onChange={(e) => form.setName(e.target.value)}
               autoComplete="given-name"
               placeholder="Priya"
-              aria-invalid={Boolean(errors.name)}
-              aria-describedby={errors.name ? `${ids.name}-error` : undefined}
+              {...errorProps(ids.name, errors.name)}
             />
           </Field>
         )}
@@ -220,14 +107,13 @@ export function AuthCard() {
           <input
             id={ids.email}
             type="email"
-            className={input}
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            className={inputClass}
+            value={values.email}
+            onChange={(e) => form.setEmail(e.target.value)}
             autoComplete="email"
             inputMode="email"
             placeholder="you@example.com"
-            aria-invalid={Boolean(errors.email)}
-            aria-describedby={errors.email ? `${ids.email}-error` : undefined}
+            {...errorProps(ids.email, errors.email)}
           />
         </Field>
         <Field
@@ -235,53 +121,25 @@ export function AuthCard() {
           id={ids.password}
           error={errors.password}
           hint={
-            mode === "signin" ? (
-              <button
-                type="button"
-                onClick={() => void onForgot()}
-                className="text-caption text-muted underline-offset-2 hover:text-ink hover:underline"
-              >
-                Forgot password?
-              </button>
-            ) : (
-              <span className="text-caption text-muted">8+ characters</span>
-            )
+            mode === "signin" ? forgotLink : <span className="text-caption text-muted">8+ characters</span>
           }
         >
-          <div className="relative">
-            <input
-              id={ids.password}
-              type={show ? "text" : "password"}
-              className={`${input} pr-11`}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete={mode === "signin" ? "current-password" : "new-password"}
-              aria-invalid={Boolean(errors.password)}
-              aria-describedby={errors.password ? `${ids.password}-error` : undefined}
-            />
-            <button
-              type="button"
-              onClick={() => setShow((s) => !s)}
-              className="absolute inset-y-0 right-0 grid w-11 place-items-center text-muted hover:text-ink"
-              aria-label={show ? "Hide password" : "Show password"}
-              aria-pressed={show}
-            >
-              {show ? (
-                <EyeOff className="h-4 w-4" aria-hidden="true" />
-              ) : (
-                <Eye className="h-4 w-4" aria-hidden="true" />
-              )}
-            </button>
-          </div>
+          <PasswordInput
+            id={ids.password}
+            value={values.password}
+            onChange={(e) => form.setPassword(e.target.value)}
+            autoComplete={mode === "signin" ? "current-password" : "new-password"}
+            {...errorProps(ids.password, errors.password)}
+          />
         </Field>
 
         {errors.form && (
           <div role="alert" className="rounded-xl bg-bad/10 px-3 py-2.5 text-label text-bad">
             <p>{errors.form}</p>
-            {mode === "signin" && email && (
+            {mode === "signin" && values.email && (
               <button
                 type="button"
-                onClick={() => void onForgot()}
+                onClick={() => void form.forgot()}
                 className="mt-1.5 font-medium underline underline-offset-2"
               >
                 Email me a reset link
@@ -301,10 +159,36 @@ export function AuthCard() {
           className="flex w-full items-center justify-center gap-2 rounded-full bg-brand px-4 py-3 text-[15px] font-medium text-onbrand transition-colors duration-200 hover:bg-brand-strong disabled:opacity-60"
         >
           {busy === "email" && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-          {mode === "signin" ? "Sign in" : "Create account"}
+          {COPY[mode].submit}
         </button>
       </form>
 
+      <GuestOptions />
+    </div>
+  );
+}
+
+function SignedIn({ who }: { who: string | null | undefined }) {
+  return (
+    <div className="animate-in w-full max-w-sm text-center">
+      <h1 className="text-2xl font-medium tracking-tight">You&apos;re signed in</h1>
+      <p className="mt-2 text-muted">{who}</p>
+      <Link
+        href="/"
+        className="mt-6 inline-flex items-center gap-2 rounded-full bg-brand px-5 py-2.5 text-label font-medium text-onbrand"
+      >
+        Go to your dashboard <ArrowRight className="h-4 w-4" aria-hidden="true" />
+      </Link>
+    </div>
+  );
+}
+
+/** Use AirWise without an account: as a new guest household, or with a sample family to look around. */
+function GuestOptions() {
+  const router = useRouter();
+  const { save } = useProfile();
+  return (
+    <>
       <div className="mt-6 flex flex-col items-center gap-2 text-label text-muted">
         <p>
           Just looking?{" "}
@@ -330,6 +214,6 @@ export function AuthCard() {
       <p className="mt-3 text-center text-caption text-muted">
         Your household details stay private to your account.
       </p>
-    </div>
+    </>
   );
 }

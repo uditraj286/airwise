@@ -1,11 +1,12 @@
-import { classifyHours, dayOutlook, mergeWindows, slotLabel, upcoming } from "@/lib/air/dayWindows";
+import { cleanestWindow, nextHours } from "@/lib/air/bestTime";
+import { classifyHours, dayOutlook, mergeWindows, slotLabel } from "@/lib/air/dayWindows";
 import { niceScale } from "@/lib/air/trends";
 import type { AirSnapshot, HourlyPoint } from "@/lib/types";
 import { air, IST, NOW } from "../fixtures";
 
 describe("day windows", () => {
   const snap = air();
-  const slots = classifyHours(upcoming(snap.hourly, NOW), IST, NOW);
+  const slots = classifyHours(nextHours(snap, NOW), IST, NOW, cleanestWindow(snap, NOW));
 
   it("covers the next 24 hours starting now", () => {
     expect(slots).toHaveLength(24);
@@ -14,9 +15,10 @@ describe("day windows", () => {
     expect(slotLabel(slots[3]!)).toBe("12 PM"); // sample hours start at :30 IST
   });
 
-  it("marks the cleanest daytime hours best and the smoggiest avoid", () => {
+  it("marks the cleanest daylight window best and the smoggiest hours avoid", () => {
     const best = slots.filter((s) => s.verdict === "best");
-    expect(best.length).toBeGreaterThanOrEqual(2);
+    expect(best).toHaveLength(2);
+    expect(best[1]!.hour).toBe((best[0]!.hour + 1) % 24);
     expect(best.every((s) => s.hour >= 6 && s.hour <= 20)).toBe(true);
     const maxBest = Math.max(...best.map((s) => s.pm25));
     const avoid = slots.filter((s) => s.verdict === "avoid");

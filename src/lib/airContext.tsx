@@ -4,7 +4,7 @@ import { createContext, useContext, type ReactNode } from "react";
 import type { Profile } from "@/lib/profile/schema";
 import { useAir } from "@/lib/useAir";
 
-type LiveAir = ReturnType<typeof useAir>;
+export type LiveAir = ReturnType<typeof useAir>;
 const AirContext = createContext<LiveAir | null>(null);
 
 /** One live air feed for the whole app (dashboard cards, alerts, share), so pages don't fetch it twice. */

@@ -1,4 +1,5 @@
 import { aqiCategory, timesWhoGuideline } from "@/lib/air/aqi";
+import { cleanestWindow } from "@/lib/air/bestTime";
 import { next24ByLocalHour, windowLabel } from "@/lib/air/time";
 import { DISPERSION_TEXT } from "@/lib/air/weather";
 import { CATALOGUE } from "@/lib/impact/catalogue";
@@ -30,12 +31,14 @@ export interface PlanContext {
 /** Derive everything the planner and the chat need from the live air data and profile. */
 export function buildContext(profile: Profile, air: AirSnapshot, now: Date = new Date()): PlanContext {
   const day = describeDay(next24ByLocalHour(air, now));
-  const bestHour = day.cleanestDaytime[0] ?? 14;
+  // Same window as the dashboard, outing planner and activity advisor (see lib/air/bestTime.ts).
+  const best = cleanestWindow(air, now);
+  const bestHour = best?.startHour ?? day.cleanestDaytime[0] ?? 14;
   return {
     day,
     ranked: rankActions(profile, day),
     bestHour,
-    bestWindow: windowLabel(bestHour, 2),
+    bestWindow: best?.label ?? windowLabel(bestHour, 2),
     peakWindows: peakWindowsLabel(day.peakHours),
   };
 }

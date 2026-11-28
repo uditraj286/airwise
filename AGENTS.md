@@ -100,14 +100,19 @@ src/
     OutingPlanner.tsx       "Plan an outing": cleanest 1/2/3-hour daylight window (Health page)
     ReportPollution.tsx     ready-to-send complaint for burning, dust, smoky vehicles, factory smoke (Health page)
     AlertsSettings.tsx      smog-alert toggle in Settings
-    OnboardingForm.tsx      4-step household wizard (mode "setup" full-screen, "edit" on /onboarding)
+    OnboardingForm.tsx      4-step household wizard shell (mode "setup" full-screen, "edit" on /onboarding)
+    onboarding/             useWizard (draft, step, validation, save), steps (Where/Who/Home/Travel), MemberRow,
+                            Stepper, fields (Fieldset, Toggle, LabeledSelect, NumberField that can be cleared while typing)
+    location/               usePlaceSearch (debounced, nearest-first), SuggestionList, PlaceRename
+    dashboard/              KeyNumbers, ReadingStrip, WeekImpact, lazyCards (next/dynamic below-the-fold cards)
     cards/                  StatCard (+ ChangeChip, hero variant), WeekBars, NextStepCard, PlanListCard,
                             HouseholdCard, ProgressGauge, CountdownCard, PlacesCard (your places, live AQI each),
                             StationsCard (live CPCB stations near you), DayTimeline, TrendCard, AirMixCard,
                             SourcesDonut, ImpactCard, Glossary
     plan/                   PlanView (timeline by time of day), PlanItemCard, CommunityCard
     chat/                   ChatView, ChatMessage, Composer, ThinkingIndicator
-    auth/                   AuthCard (sign in / create account / Google / reset), GoogleMark
+    auth/                   AuthCard (sign in / create account / Google / reset), useAuthForm (state, validation,
+                            safe same-site redirect), fields (Field, PasswordInput), GoogleMark
     layout/                 AppShell (full-screen panels + setup gate), Sidebar (MENU/GENERAL + alerts promo),
                             Topbar (search ⌘F, share, alerts bell, profile), AccountMenu, ThemeToggle, nav, Logo
     ui/                     Card, PageHeader (+ pill button styles), Segmented, CountUp, Skeleton, StatusPanel, aqi,
@@ -117,8 +122,11 @@ src/
     air/                    providers (openMeteo, google, mock), service (cache + fallbacks + alignCurrentHour),
                             aqi (India NAQI), dayWindows (best/okay/avoid hours), trends, time, weather,
                             pollutants (WHO limits), place (reverse geocoding), sources (city source shares), cache,
-                            stations (CPCB area blend), activities (activity advisor), countdown (clean-air timer)
+                            stations (CPCB area blend), activities (activity advisor), countdown (clean-air timer),
+                            bestTime (cleanestWindow: the one "best time to go out" every screen uses, ADR-0006)
     alerts.ts share.ts      smog-alert rules; family share text
+    dashboard.ts            dashboardModel (planned/done steps, impact, outlook) + plain-language labels
+    geocodeClient.ts        browser calls to /api/geocode, devicePosition, buildSuggestions, tidyPlace
     places.ts               saved places store (airwise.places.v1, max 8) + POPULAR_CITIES
     airContext.tsx          one live air feed for the whole app (AirProvider / useLiveAir)
     useAlerts.ts            alert preferences, permission, AlertsWatcher (sends browser notifications)
@@ -126,19 +134,20 @@ src/
     ai/                     gemini client, prompts, schemas, context, plan, chat, fallback (rule plan, slots, times),
                             plainText (markdown stripper incl. streaming)
     firebase/               config, client, auth, sync (anonymous session + reconcile), repo, dayRecord, hooks
-    profile/                schema (zod + DEMO_PROFILE), store (localStorage stores, useProfile, account owner)
+    profile/                schema (zod + DEMO_PROFILE), store (localStorage stores, useProfile, account owner),
+                            wizard (steps, validateStep, firstProblem, freshDraft, newMember)
     security/               rateLimit, http (same-origin, body cap, content-type, JSON errors)
     useAir.ts usePlan.ts    client hooks
   i18n/                     dict.ts (English + Hindi strings), useT
 tests/
-  unit/                     Vitest suites (225 tests)
-  e2e/app.spec.ts           34 Playwright flows incl. a keyboard-only journey and axe on 9 pages × 2 themes; seedHousehold() pre-saves a household
+  unit/                     Vitest suites (247 tests)
+  e2e/app.spec.ts           35 Playwright flows incl. a keyboard-only journey and axe on 9 pages × 2 themes; seedHousehold() pre-saves a household
   fixtures.ts setup.ts
 docs/
   PRD.md                    research, PRD, roadmap and plan
   DESIGN.md                 design system: tokens, components, writing rules, do/don't
   PERFORMANCE.md            caching layers, request budget, bundle notes
-  adr/                      architecture decision records (0001–0005)
+  adr/                      architecture decision records (0001–0006)
 SECURITY.md ACCESSIBILITY.md threat model / WCAG practice (judge-facing)
 firestore.rules firestore.indexes.json firebase.json Dockerfile
 ```
@@ -173,6 +182,8 @@ firestore.rules firestore.indexes.json firebase.json Dockerfile
 - Numbers come from code, not the LLM. Never let model output decide a time, dose, percentage or slot. Add or adjust logic in `lib/impact`, `lib/air` or `lib/ai/fallback.ts`, with a unit test.
 - Validate every boundary with zod: API params and bodies, upstream payloads, localStorage reads.
 - One number per moment: the current hour must match `current` everywhere (see `alignCurrentHour`).
+- One best time: every "when should we go out?" answer comes from `cleanestWindow` (`lib/air/bestTime.ts`); never compute a best hour or window anywhere else.
+- Keep components small: page shells compose section components; state lives in hooks (`useWizard`, `usePlaceSearch`, `useAuthForm`) and derived numbers in pure `lib/` functions with tests.
 - Cite constants. `lib/impact/constants.ts` and `lib/air/pollutants.ts` carry their sources; keep it that way.
 
 **Security**

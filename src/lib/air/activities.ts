@@ -1,6 +1,5 @@
 import { aqiCategory } from "@/lib/air/aqi";
-import { upcoming } from "@/lib/air/dayWindows";
-import { hourLabel, localHour, windowLabel } from "@/lib/air/time";
+import { cleanestWindow } from "@/lib/air/bestTime";
 import type { Member } from "@/lib/profile/schema";
 import { memberRisk } from "@/lib/profile/schema";
 import type { AirSnapshot, AqiCategory } from "@/lib/types";
@@ -24,7 +23,10 @@ export interface ActivityVerdict {
   advice: Advice;
   /** Short sentence: "Fine now", "Keep it short and wear an N95 mask", "Not now". */
   text: string;
-  /** When it gets better, e.g. "Better at 2 PM tomorrow". Null when it's fine now or doesn't clear in 24 hours. */
+  /**
+   * When it gets better, e.g. "Better at 2 PM tomorrow": the start of the day's cleanest window (the same time the
+   * dashboard, plan and chat name). Null when it's fine now or when the cleanest window is now or no cleaner.
+   */
   better: string | null;
 }
 
@@ -75,7 +77,7 @@ function textFor(id: ActivityId, advice: Advice, vigorous: boolean): string {
   return "Not now";
 }
 
-/** Advice for one activity at the current air, plus the next hour when it becomes fine. */
+/** Advice for one activity at the current air, plus when it gets better (the day's cleanest window). */
 export function adviseActivity(
   id: ActivityId,
   tier: Tier,
@@ -88,14 +90,9 @@ export function adviseActivity(
   const advice: Advice = level <= lim.yes ? "yes" : level <= lim.care ? "care" : "no";
   let better: string | null = null;
   if (advice !== "yes" && id !== "burning") {
-    const nowMs = now.getTime();
-    const today = new Date(nowMs + air.utcOffsetSeconds * 1000).toISOString().slice(0, 10);
-    const next = upcoming(air.hourly, now, 24).find(
-      (p) => Date.parse(p.time) > nowMs && LEVEL[aqiCategory(p.aqi)] <= lim.yes,
-    );
-    if (next) {
-      const day = new Date(Date.parse(next.time) + air.utcOffsetSeconds * 1000).toISOString().slice(0, 10);
-      better = `Better at ${hourLabel(localHour(next.time, air.utcOffsetSeconds))}${day !== today ? " tomorrow" : ""}`;
+    const window = cleanestWindow(air, now);
+    if (window && window.startMs > now.getTime() && window.pm25 < air.current.pm25) {
+      better = `Better at ${window.startLabel}`;
     }
   }
   return { id, label: def.label, advice, text: textFor(id, advice, def.vigorous), better };
@@ -129,35 +126,15 @@ export interface Outing {
   unhealthy: boolean;
 }
 
-/**
- * Best start time for an outing of `hours` length in the next 24 hours, between 6 AM and 9 PM local time:
- * the window with the lowest average PM2.5.
- */
+/** Best time for an outing of `hours` length in the next 24 hours (the shared `cleanestWindow`). */
 export function bestOuting(air: AirSnapshot, hours: number, now: Date = new Date()): Outing | null {
-  const pts = upcoming(air.hourly, now, 24).filter((p) => Date.parse(p.time) + 3600_000 > now.getTime());
-  const nowDay = new Date(now.getTime() + air.utcOffsetSeconds * 1000).toISOString().slice(0, 10);
-  let best: { i: number; avg: number } | null = null;
-  for (let i = 0; i + hours <= pts.length; i++) {
-    const win = pts.slice(i, i + hours);
-    const startH = localHour(win[0]!.time, air.utcOffsetSeconds);
-    const endH = localHour(win[win.length - 1]!.time, air.utcOffsetSeconds);
-    if (startH < 6 || endH > 20 || endH < startH) continue;
-    const avg = win.reduce((s, p) => s + p.pm25, 0) / hours;
-    if (!best || avg < best.avg) best = { i, avg };
-  }
-  if (!best) return null;
-  const first = pts[best.i]!;
-  const h = localHour(first.time, air.utcOffsetSeconds);
-  const day = new Date(Date.parse(first.time) + air.utcOffsetSeconds * 1000).toISOString().slice(0, 10);
-  const tomorrow = day !== nowDay ? " tomorrow" : "";
-  const pm25 = Math.round(best.avg);
-  const worst = Math.max(...pts.slice(best.i, best.i + hours).map((p) => p.aqi));
-  const category = aqiCategory(worst);
+  const window = cleanestWindow(air, now, hours);
+  if (!window) return null;
   return {
-    start: `${hourLabel(h)}${tomorrow}`,
-    window: `${windowLabel(h, hours)}${tomorrow}`,
-    pm25,
-    category,
-    unhealthy: LEVEL[category] >= 3,
+    start: window.startLabel,
+    window: window.label,
+    pm25: window.pm25,
+    category: window.category,
+    unhealthy: LEVEL[window.category] >= LEVEL.poor,
   };
 }

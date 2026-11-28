@@ -9,7 +9,7 @@ import { liveSummary, unseen, upcomingAlerts } from "@/lib/alerts";
 import { pointNear } from "@/lib/air/trends";
 import { shareOrCopy, shareText, whatsappUrl } from "@/lib/share";
 import { setupRedirect } from "@/components/layout/AppShell";
-import { freshDraft, validateStep } from "@/components/OnboardingForm";
+import { freshDraft, validateStep } from "@/lib/profile/wizard";
 import { nextStep } from "@/components/cards/NextStepCard";
 import { ChangeChip, StatCard } from "@/components/cards/StatCard";
 import { arcPath, ProgressGauge } from "@/components/cards/ProgressGauge";
