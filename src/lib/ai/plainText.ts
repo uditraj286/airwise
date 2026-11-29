@@ -1,17 +1,27 @@
+/** Unicode private-use character: never appears in model text. */
+const LINE_GUARD = "\uE000";
+
+/** True while a line's first characters could still become a bullet, heading, quote or numbered item. */
+function mayBecomeMarker(start: string): boolean {
+  const head = start.trim();
+  return head === "" || /^(?:[-*+#>]|\d{1,2}\.)$/.test(head);
+}
+
 /**
  * Convert model output to clean plain text. Gemini is asked not to use markdown, but models still slip in
  * `**bold**`, `# headings` or `* bullets`; users should never see the raw symbols.
  */
 export function toPlainText(input: string, { atLineStart = true } = {}): string {
-  // When the text continues a line already sent, a leading NUL stops line-anchored rules (^#, ^- …) firing on it.
-  const guarded = atLineStart ? input : `\u0000${input}`;
+  // When the text continues a line already sent, a leading private-use marker stops line-anchored rules
+  // (^#, ^- …) firing on it; it is removed again at the end.
+  const guarded = atLineStart ? input : LINE_GUARD + input;
   return (
     guarded
       // fenced code: keep the content, drop the fences
       .replace(/```[a-z]*\n?/gi, "")
       .replace(/`([^`\n]+)`/g, "$1")
       // links and images: keep the label
-      .replace(/!?\[([^\]]+)\]\([^)]*\)/g, "$1")
+      .replace(/!?\[([^\]\n]{1,300})\]\([^)\n]{0,2000}\)/g, "$1")
       // headings and block quotes
       .replace(/^[ \t]{0,3}#{1,6}[ \t]+/gm, "")
       .replace(/^[ \t]*>[ \t]?/gm, "")
@@ -20,13 +30,13 @@ export function toPlainText(input: string, { atLineStart = true } = {}): string 
       // bold / italic / strike
       .replace(/(\*\*|__)(?=\S)([\s\S]*?\S)\1/g, "$2")
       .replace(/(^|[^\w*])\*(?=\S)([^*\n]*?\S)\*(?!\w)/g, "$1$2")
-      .replace(/(^|[^\w_])_(?=\S)([^_\n]*?\S)_(?!\w)/g, "$1$2")
+      .replace(/(^|\W)_(?=\S)([^_\n]*?\S)_(?!\w)/g, "$1$2")
       .replace(/~~([^~]+)~~/g, "$1")
       // any leftover markers, e.g. an unclosed "**" while streaming
       .replace(/\*\*|__/g, "")
       .replace(/^[ \t]*[-*_]{3,}[ \t]*$/gm, "")
       .replace(/\n{3,}/g, "\n\n")
-      .replace(/\u0000/g, "")
+      .replaceAll(LINE_GUARD, "")
   );
 }
 
@@ -52,7 +62,7 @@ export class PlainTextStream {
         count(candidate, "**") % 2 === 0 &&
         count(candidate, "`") % 2 === 0 &&
         count(candidate, "__") % 2 === 0;
-      const safeStart = !this.atLineStart || !/^\s*([-*+#>]|\d+\.)?\s*$/.test(candidate.slice(0, 3));
+      const safeStart = !this.atLineStart || !mayBecomeMarker(candidate.slice(0, 3));
       if (space > 0 && balanced && safeStart) cut = space;
     }
     if (cut < 0) return "";

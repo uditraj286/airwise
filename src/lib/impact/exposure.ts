@@ -67,27 +67,29 @@ export function baselineInterventions(profile: Profile): Interventions {
   };
 }
 
-/** A plausible 24-hour schedule for a member, before interventions. */
-export function baseSchedule(member: Member, commuteMode: CommuteMode): Slot[] {
-  const home = (activity: Activity = "light"): Slot => ({ env: "home", activity });
-  const slots: Slot[] = DAY_HOURS.map(() => home());
-  const sleepHours =
-    member.ageGroup === "child" ? [21, 22, 23, 0, 1, 2, 3, 4, 5, 6] : [22, 23, 0, 1, 2, 3, 4, 5];
-  for (const h of sleepHours) slots[h] = home("sleep");
+const CHILD_SLEEP = [21, 22, 23, 0, 1, 2, 3, 4, 5, 6];
+const ADULT_SLEEP = [22, 23, 0, 1, 2, 3, 4, 5];
+const OUTDOOR_HOUR = { child: 16, adult: 6, senior: 6 } as const; // after school; morning walk or run
 
+/** Children are at school 8 AM–2 PM; working adults commute at 8 and 6 and work 9–5. */
+function daytimeAway(slots: Slot[], member: Member, commuteMode: CommuteMode): void {
   if (member.ageGroup === "child") {
     for (let h = 8; h <= 13; h++) slots[h] = { env: "school", activity: "light" };
-    if (member.outdoorActivity) slots[16] = { env: "outdoor", activity: "moderate" };
-  } else if (member.ageGroup === "adult") {
-    if (commuteMode !== "wfh") {
-      slots[8] = { env: "commute", activity: "light" };
-      for (let h = 9; h <= 17; h++) slots[h] = { env: "work", activity: "light" };
-      slots[18] = { env: "commute", activity: "light" };
-    }
-    if (member.outdoorActivity) slots[6] = { env: "outdoor", activity: "moderate" };
-  } else if (member.outdoorActivity) {
-    slots[6] = { env: "outdoor", activity: "moderate" }; // senior morning walk
+    return;
   }
+  if (member.ageGroup !== "adult" || commuteMode === "wfh") return;
+  slots[8] = { env: "commute", activity: "light" };
+  for (let h = 9; h <= 17; h++) slots[h] = { env: "work", activity: "light" };
+  slots[18] = { env: "commute", activity: "light" };
+}
+
+/** A plausible 24-hour schedule for a member, before interventions. */
+export function baseSchedule(member: Member, commuteMode: CommuteMode): Slot[] {
+  const slots: Slot[] = DAY_HOURS.map(() => ({ env: "home", activity: "light" }));
+  const sleepHours = member.ageGroup === "child" ? CHILD_SLEEP : ADULT_SLEEP;
+  for (const h of sleepHours) slots[h] = { env: "home", activity: "sleep" };
+  daytimeAway(slots, member, commuteMode);
+  if (member.outdoorActivity) slots[OUTDOOR_HOUR[member.ageGroup]] = { env: "outdoor", activity: "moderate" };
   return slots;
 }
 

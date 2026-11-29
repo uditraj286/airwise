@@ -8,6 +8,7 @@ import { usePlaceSearch } from "@/components/location/usePlaceSearch";
 import { buildSuggestions, devicePosition, placeName, tidyPlace } from "@/lib/geocodeClient";
 import { rememberPlace, usePlaces, type Place } from "@/lib/places";
 import type { Profile } from "@/lib/profile/schema";
+import { runInBackground } from "@/lib/async";
 
 /**
  * Location search as an accessible combobox: type a city (results as you type, nearest first; arrow keys + Enter),
@@ -161,7 +162,7 @@ export function LocationPicker({
         </div>
         <button
           type="button"
-          onClick={() => void locate()}
+          onClick={() => runInBackground(locate())}
           className="inline-flex items-center justify-center gap-2 rounded-xl border border-line bg-surface px-4 py-3 text-[15px] font-medium hover:border-brand hover:text-brand"
         >
           <Crosshair className="h-4 w-4" aria-hidden="true" />

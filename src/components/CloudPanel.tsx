@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/Card";
 import { isFirebaseConfigured } from "@/lib/firebase/config";
 import { signOutUser } from "@/lib/firebase/auth";
 import { useCloudStatus } from "@/lib/firebase/sync";
+import { runInBackground } from "@/lib/async";
 
 /** Firebase sync status with an optional Google upgrade for cross-device sync. */
 export function CloudPanel() {
@@ -72,7 +73,7 @@ export function CloudPanel() {
             <button
               type="button"
               disabled={busy}
-              onClick={() => void run(signOutUser)}
+              onClick={() => runInBackground(run(signOutUser))}
               className="inline-flex items-center gap-2 rounded-full border border-line px-4 py-2 text-sm hover:border-muted disabled:opacity-60"
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />

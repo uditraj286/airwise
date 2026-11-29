@@ -31,7 +31,7 @@ export function ActivityAdvice({ air, initialTier }: { air: LiveAir; initialTier
         </div>
         <Segmented label="Who is it for" value={tier} onChange={setTier} options={TIERS} />
       </div>
-      {air.status === "ready" ? (
+      {air.status === "ready" && (
         <ul className="mt-5 grid gap-3 md:grid-cols-2">
           {adviseAll(tier, air.data).map((a) => (
             <li
@@ -53,11 +53,13 @@ export function ActivityAdvice({ air, initialTier }: { air: LiveAir; initialTier
             </li>
           ))}
         </ul>
-      ) : air.status === "loading" ? (
+      )}
+      {air.status === "loading" && (
         <div className="mt-5">
           <DashboardSkeleton />
         </div>
-      ) : (
+      )}
+      {air.status === "error" && (
         <p className="mt-5 text-label text-muted">
           Live air data is unavailable right now, so we can&apos;t give activity advice. The guidance below
           still applies.

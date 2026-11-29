@@ -142,11 +142,11 @@ src/
                             wizard (steps, validateStep, firstProblem, freshDraft, newMember)
     security/               rateLimit, http (same-origin, body cap, content-type, JSON errors), csp (nonce policy)
     plan/groups.ts          groupBySlot, countDone
-    log.ts                  the only console writer (logWarn / logError)
+    log.ts async.ts         the only console writer (logWarn / logError); runInBackground for fire-and-forget promises
     useAir.ts usePlan.ts    client hooks
   i18n/                     dict.ts (English + Hindi strings), useT
 tests/
-  unit/                     Vitest suites (291 tests); screens.test.tsx renders every page in the app shell against the real API routes
+  unit/                     Vitest suites (297 tests); screens.test.tsx renders every page in the app shell against the real API routes
   e2e/app.spec.ts           36 Playwright flows incl. a keyboard-only journey and axe on 9 pages × 2 themes; seedHousehold() pre-saves a household
   fixtures.ts setup.ts
 docs/
@@ -189,6 +189,7 @@ firestore.rules firestore.indexes.json firebase.json Dockerfile
 - Validate every boundary with zod: API params and bodies, upstream payloads, localStorage reads.
 - One number per moment: the current hour must match `current` everywhere (see `alignCurrentHour`).
 - One best time: every "when should we go out?" answer comes from `cleanestWindow` (`lib/air/bestTime.ts`); never compute a best hour or window anywhere else.
+- Static analysis: ESLint runs SonarJS on `src/` (cognitive complexity ≤ 15, no nested ternaries, no nested template literals, linear-time regexes). Prefer early returns and lookup tables (`Record<Kind, string>`) to chained ternaries; start fire-and-forget promises with `runInBackground` (`lib/async.ts`), never `void promise`.
 - Keep components small: page shells compose section components; state lives in hooks (`useWizard`, `usePlaceSearch`, `useAuthForm`) and derived numbers in pure `lib/` functions with tests.
 - Cite constants. `lib/impact/constants.ts` and `lib/air/pollutants.ts` carry their sources; keep it that way.
 

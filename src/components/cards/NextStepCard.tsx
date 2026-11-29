@@ -4,12 +4,8 @@ import { Check, Clock } from "lucide-react";
 import Link from "next/link";
 import { Card } from "@/components/ui/Card";
 import { pillPrimary } from "@/components/ui/PageHeader";
-import type { Slot } from "@/lib/ai/fallback";
-import { SLOT_ORDER } from "@/lib/ai/fallback";
+import { SLOT_ORDER, slotOfHour, type Slot } from "@/lib/ai/fallback";
 import type { DailyPlan } from "@/lib/ai/plan";
-
-const slotOfHour = (h: number): Slot =>
-  h < 12 ? "morning" : h < 17 ? "afternoon" : h < 21 ? "evening" : "night";
 
 /** The undone step that fits best right now: this part of the day first, then all-day steps, then later today. */
 export function nextStep(
@@ -43,7 +39,7 @@ export function NextStepCard({
   return (
     <Card className="animate-in h-full flex flex-col">
       <h2 className="text-[20px] font-semibold tracking-tight">Next step</h2>
-      {!plan ? (
+      {!plan && (
         <>
           <p className="mt-4 flex-1 text-[15px] text-muted">
             Your plan for today isn&apos;t built yet. It takes about ten seconds.
@@ -52,12 +48,14 @@ export function NextStepCard({
             Build today&apos;s plan
           </Link>
         </>
-      ) : !step ? (
+      )}
+      {plan && !step && (
         <>
           <p className="mt-4 flex-1 text-[22px] font-semibold leading-snug text-brand">All done for today</p>
           <p className="text-label text-muted">Every step in today&apos;s plan is ticked off. Nice work.</p>
         </>
-      ) : (
+      )}
+      {step && (
         <>
           <p className="mt-4 text-[22px] font-semibold leading-snug text-brand">{step.title}</p>
           <p className="mt-2 flex items-center gap-1.5 text-label text-muted">

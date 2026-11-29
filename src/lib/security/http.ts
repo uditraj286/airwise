@@ -27,7 +27,7 @@ export function validationError(err: ZodError): NextResponse {
   const first = err.issues[0];
   return jsonError(
     400,
-    `Invalid request${first ? `: ${first.path.join(".") || "body"} ${first.message}` : ""}`,
+    first ? `Invalid request: ${first.path.join(".") || "body"} ${first.message}` : "Invalid request",
   );
 }
 

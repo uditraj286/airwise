@@ -159,7 +159,10 @@ export function TrendCard({ air, lang }: { air: AirSnapshot; lang: Language }) {
                   onMouseLeave={() => setFocus(null)}
                   onFocus={() => setFocus(i)}
                   onBlur={() => setFocus(null)}
-                  aria-label={`${b.long}: ${b.value} micrograms per cubic metre, ${categoryLabel(lang, b.category)}${i === bestIndex ? `. ${HEADLINE[range]}` : ""}`}
+                  aria-label={
+                    `${b.long}: ${b.value} micrograms per cubic metre, ${categoryLabel(lang, b.category)}` +
+                    (i === bestIndex ? ". " + HEADLINE[range] : "")
+                  }
                   className={`bar-grow w-full max-w-[44px] rounded-t-[8px] rounded-b-[3px] transition-opacity duration-200 ${AQI_BG[b.category]} ${
                     focus !== null && focus !== i ? "opacity-40" : ""
                   } ${i === bestIndex ? "ring-2 ring-ink ring-offset-2 ring-offset-surface" : ""}`}

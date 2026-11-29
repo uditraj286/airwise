@@ -2,7 +2,7 @@ import { aqiCategory, timesWhoGuideline } from "@/lib/air/aqi";
 import type { DayOutlook, HourSlot } from "@/lib/air/dayWindows";
 import { hourLabel } from "@/lib/air/time";
 import { pointNear } from "@/lib/air/trends";
-import type { Slot } from "@/lib/ai/fallback";
+import { slotOfHour, type Slot } from "@/lib/ai/fallback";
 import type { AirSnapshot, AqiCategory } from "@/lib/types";
 
 export type AlertKind = "clean" | "worse" | "change" | "step";
@@ -52,9 +52,6 @@ const ADVICE: Record<AqiCategory, string> = {
   severe: "Stay indoors. Avoid all outdoor exercise, and wear an N95 mask if you must go out.",
 };
 
-const slotOfHour = (h: number): Slot =>
-  h < 12 ? "morning" : h < 17 ? "afternoon" : h < 21 ? "evening" : "night";
-
 /** "AQI 176 (Moderate), fine smoke 83 micrograms per cubic metre, 5.5× the WHO limit". */
 function reading(aqi: number, pm25: number): string {
   return `AQI ${aqi} (${NAME[aqiCategory(aqi)]}), fine smoke ${Math.round(pm25)} micrograms per cubic metre, ${timesWhoGuideline(pm25)}× the WHO limit`;
@@ -66,17 +63,99 @@ function sourceOf(air: AirSnapshot): string {
     const n = air.station.count ?? 1;
     return `Measured by ${n} CPCB ${n === 1 ? "station" : "stations"} near you`;
   }
-  return air.source === "google"
-    ? "Google air quality data"
-    : air.source === "mock"
-      ? "Sample data"
-      : "Open-Meteo forecast model";
+  if (air.source === "google") return "Google air quality data";
+  if (air.source === "mock") return "Sample data";
+  return "Open-Meteo forecast model";
 }
 
 /** Short place name for alert titles, e.g. "Bihta". */
 const placeOf = (air: AirSnapshot): string => air.location.name.split(",")[0]?.trim() || "your area";
 
 const slotWhen = (s: HourSlot): string => `${hourLabel(s.hour)}${s.tomorrow ? " tomorrow" : ""}`;
+
+type AlertInput = {
+  air: AirSnapshot;
+  outlook: DayOutlook;
+  steps: PlanStep[];
+  done: string[];
+  now: Date;
+};
+
+/** What every alert rule needs: the input plus the local date, the place name and the current category. */
+interface AlertContext extends AlertInput {
+  nowMs: number;
+  date: string;
+  place: string;
+  curCat: AqiCategory;
+}
+
+/** 1. The air got better or worse since an hour ago. */
+function changeAlert({ air, nowMs, date, place, curCat }: AlertContext): SmogAlert | null {
+  const before = pointNear(air.hourly, nowMs - HOUR);
+  if (!before) return null;
+  const prevCat = aqiCategory(before.aqi);
+  if (prevCat === curCat) return null;
+  const cur = air.current;
+  const direction = LEVEL[curCat] < LEVEL[prevCat] ? "Better" : "Worse";
+  return {
+    key: `change-${date}-${curCat}`,
+    kind: "change",
+    title: `Air in ${place} is now ${NAME[curCat]} (AQI ${cur.aqi})`,
+    body: `${direction} than an hour ago (AQI ${before.aqi}). ${reading(cur.aqi, cur.pm25)}. ${ADVICE[curCat]} ${sourceOf(air)}.`,
+  };
+}
+
+/** 2. The cleanest stretch of the day is starting (within 15 minutes, or now). */
+function cleanAlert({ air, outlook, nowMs, place }: AlertContext): SmogAlert | null {
+  const firstBest = outlook.slots.find((s) => s.verdict === "best");
+  if (!firstBest || !outlook.goOut) return null;
+  const start = Date.parse(firstBest.time);
+  const startingSoon = start > nowMs && start - nowMs <= SOON;
+  if (!firstBest.isNow && !startingSoon) return null;
+  const title = firstBest.isNow
+    ? `Cleanest air of the day in ${place} is now`
+    : `Cleanest air in ${place} starts at ${slotWhen(firstBest)}`;
+  const advice = outlook.goOut.safe
+    ? "A good time for walks, play and airing the house."
+    : "Still unhealthy, so keep it short and wear an N95 mask.";
+  return {
+    key: `clean-${firstBest.time}`,
+    kind: "clean",
+    title,
+    body: `${outlook.goOut.label}: ${reading(firstBest.aqi, firstBest.pm25)}. ${advice} Now: AQI ${air.current.aqi}.`,
+  };
+}
+
+/** 3. Smog is about to turn Very Poor or Severe within the next 2 hours. */
+function worseAlert({ air, outlook, nowMs, place, curCat }: AlertContext): SmogAlert | null {
+  if (BAD.has(curCat)) return null;
+  const turning = outlook.slots.find((s) => {
+    const t = Date.parse(s.time);
+    return !s.isNow && t > nowMs && t - nowMs <= AHEAD && BAD.has(s.category);
+  });
+  if (!turning) return null;
+  return {
+    key: `worse-${turning.time}`,
+    kind: "worse",
+    title: `Air in ${place} turns ${NAME[turning.category]} around ${slotWhen(turning)}`,
+    body: `Forecast: ${reading(turning.aqi, turning.pm25)}. Now: AQI ${air.current.aqi}. ${ADVICE[turning.category]}`,
+  };
+}
+
+/** 4. A plan step for this part of the day is still to do. */
+function stepAlert({ air, steps, done, nowMs, date, place, curCat }: AlertContext): SmogAlert | null {
+  const hour = new Date(nowMs + air.utcOffsetSeconds * 1000).getUTCHours();
+  const step = steps.find((s) => s.slot === slotOfHour(hour) && !done.includes(s.actionId));
+  if (!step) return null;
+  return {
+    key: `step-${date}-${step.actionId}`,
+    kind: "step",
+    title: `Time for: ${step.title}`,
+    body: `${step.time}. Air in ${place} right now: AQI ${air.current.aqi} (${NAME[curCat]}). Tap to open today's plan.`,
+  };
+}
+
+const RULES = [changeAlert, cleanAlert, worseAlert, stepAlert];
 
 /**
  * Alerts that matter right now, built from the live reading, the forecast and today's plan:
@@ -85,82 +164,16 @@ const slotWhen = (s: HourSlot): string => `${hourLabel(s.hour)}${s.tomorrow ? " 
  *  - the air turns Very Poor or Severe within the next 2 hours,
  *  - a plan step for the current part of the day is still to do.
  */
-export function upcomingAlerts(input: {
-  air: AirSnapshot;
-  outlook: DayOutlook;
-  steps: PlanStep[];
-  done: string[];
-  now: Date;
-}): SmogAlert[] {
-  const { air, outlook, steps, done, now } = input;
-  const nowMs = now.getTime();
-  const date = new Date(nowMs + air.utcOffsetSeconds * 1000).toISOString().slice(0, 10);
-  const place = placeOf(air);
-  const cur = air.current;
-  const curCat = aqiCategory(cur.aqi);
-  const alerts: SmogAlert[] = [];
-
-  // 1. The air got better or worse since an hour ago.
-  const before = pointNear(air.hourly, nowMs - HOUR);
-  if (before) {
-    const prevCat = aqiCategory(before.aqi);
-    if (prevCat !== curCat) {
-      const better = LEVEL[curCat] < LEVEL[prevCat];
-      alerts.push({
-        key: `change-${date}-${curCat}`,
-        kind: "change",
-        title: `Air in ${place} is now ${NAME[curCat]} (AQI ${cur.aqi})`,
-        body: `${better ? "Better" : "Worse"} than an hour ago (AQI ${before.aqi}). ${reading(cur.aqi, cur.pm25)}. ${ADVICE[curCat]} ${sourceOf(air)}.`,
-      });
-    }
-  }
-
-  // 2. The cleanest stretch of the day is starting.
-  const firstBest = outlook.slots.find((s) => s.verdict === "best");
-  if (firstBest && outlook.goOut) {
-    const start = Date.parse(firstBest.time);
-    if (firstBest.isNow || (start > nowMs && start - nowMs <= SOON)) {
-      alerts.push({
-        key: `clean-${firstBest.time}`,
-        kind: "clean",
-        title: firstBest.isNow
-          ? `Cleanest air of the day in ${place} is now`
-          : `Cleanest air in ${place} starts at ${slotWhen(firstBest)}`,
-        body: `${outlook.goOut.label}: ${reading(firstBest.aqi, firstBest.pm25)}. ${
-          outlook.goOut.safe
-            ? "A good time for walks, play and airing the house."
-            : "Still unhealthy, so keep it short and wear an N95 mask."
-        } Now: AQI ${cur.aqi}.`,
-      });
-    }
-  }
-
-  // 3. Smog is about to turn Very Poor or Severe.
-  const turning = outlook.slots.find((s) => {
-    const t = Date.parse(s.time);
-    return !s.isNow && t > nowMs && t - nowMs <= AHEAD && BAD.has(s.category);
-  });
-  if (turning && !BAD.has(curCat)) {
-    alerts.push({
-      key: `worse-${turning.time}`,
-      kind: "worse",
-      title: `Air in ${place} turns ${NAME[turning.category]} around ${slotWhen(turning)}`,
-      body: `Forecast: ${reading(turning.aqi, turning.pm25)}. Now: AQI ${cur.aqi}. ${ADVICE[turning.category]}`,
-    });
-  }
-
-  // 4. A plan step for this part of the day is still to do.
-  const hour = new Date(nowMs + air.utcOffsetSeconds * 1000).getUTCHours();
-  const step = steps.find((s) => s.slot === slotOfHour(hour) && !done.includes(s.actionId));
-  if (step) {
-    alerts.push({
-      key: `step-${date}-${step.actionId}`,
-      kind: "step",
-      title: `Time for: ${step.title}`,
-      body: `${step.time}. Air in ${place} right now: AQI ${cur.aqi} (${NAME[curCat]}). Tap to open today's plan.`,
-    });
-  }
-  return alerts;
+export function upcomingAlerts(input: AlertInput): SmogAlert[] {
+  const nowMs = input.now.getTime();
+  const ctx: AlertContext = {
+    ...input,
+    nowMs,
+    date: new Date(nowMs + input.air.utcOffsetSeconds * 1000).toISOString().slice(0, 10),
+    place: placeOf(input.air),
+    curCat: aqiCategory(input.air.current.aqi),
+  };
+  return RULES.map((rule) => rule(ctx)).filter((a): a is SmogAlert => a !== null);
 }
 
 /** Keys not yet notified today. */

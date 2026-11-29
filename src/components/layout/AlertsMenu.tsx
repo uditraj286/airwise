@@ -7,8 +7,15 @@ import { aqiCategory } from "@/lib/air/aqi";
 import { liveSummary } from "@/lib/alerts";
 import { useLiveAir } from "@/lib/airContext";
 import { useAlerts } from "@/lib/useAlerts";
+import { runInBackground } from "@/lib/async";
 
 const ALERT_ICON = { clean: CloudSun, worse: TriangleAlert, change: Activity, step: BellRing } as const;
+const ALERT_TONE = {
+  clean: "text-brand",
+  worse: "text-bad",
+  change: "text-warn",
+  step: "text-brand",
+} as const;
 
 /** Today's alerts in a dropdown; works without notification permission. */
 export function AlertsMenu() {
@@ -23,7 +30,7 @@ export function AlertsMenu() {
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-haspopup="dialog"
-        aria-label={`Alerts${alerts.length ? `, ${alerts.length} new` : ""}`}
+        aria-label={alerts.length ? `Alerts, ${alerts.length} new` : "Alerts"}
         className="relative grid h-11 w-11 place-items-center rounded-full bg-surface text-ink shadow-card hover:text-brand"
       >
         <Bell className="h-[18px] w-[18px]" aria-hidden="true" />
@@ -69,10 +76,7 @@ export function AlertsMenu() {
                 const Icon = ALERT_ICON[a.kind];
                 return (
                   <li key={a.key} className="flex gap-3 rounded-xl px-2.5 py-2 hover:bg-subtle">
-                    <Icon
-                      className={`mt-0.5 h-4 w-4 shrink-0 ${a.kind === "worse" ? "text-bad" : a.kind === "change" ? "text-warn" : "text-brand"}`}
-                      aria-hidden="true"
-                    />
+                    <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${ALERT_TONE[a.kind]}`} aria-hidden="true" />
                     <span>
                       <span className="block text-label font-medium">{a.title}</span>
                       <span className="block text-caption text-muted">{a.body}</span>
@@ -85,7 +89,7 @@ export function AlertsMenu() {
           {permission !== "unsupported" && !enabled && (
             <button
               type="button"
-              onClick={() => void enable()}
+              onClick={() => runInBackground(enable())}
               disabled={permission === "denied"}
               className="mt-2 w-full rounded-xl bg-brand/10 px-3 py-2 text-label font-medium text-brand disabled:opacity-60"
             >

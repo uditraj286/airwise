@@ -8,6 +8,7 @@ import { useLiveAir } from "@/lib/airContext";
 import { useProfile } from "@/lib/profile/store";
 import { shareOrCopy, shareText, whatsappUrl, type ShareResult } from "@/lib/share";
 import { useCachedPlan } from "@/lib/usePlan";
+import { runInBackground } from "@/lib/async";
 
 /** Builds today's summary for the family; null until the air data has loaded. */
 export function useShareText(): string | null {
@@ -49,7 +50,7 @@ export function ShareButton({ variant = "pill" }: { variant?: "pill" | "icon" })
       {variant === "icon" ? (
         <button
           type="button"
-          onClick={() => void onClick()}
+          onClick={() => runInBackground(onClick())}
           disabled={!text}
           aria-label="Share today's air summary"
           className="grid h-11 w-11 place-items-center rounded-full bg-surface text-ink shadow-card transition-colors hover:text-brand disabled:opacity-50"
@@ -61,7 +62,12 @@ export function ShareButton({ variant = "pill" }: { variant?: "pill" | "icon" })
           )}
         </button>
       ) : (
-        <button type="button" onClick={() => void onClick()} disabled={!text} className={pillSecondary}>
+        <button
+          type="button"
+          onClick={() => runInBackground(onClick())}
+          disabled={!text}
+          className={pillSecondary}
+        >
           {done ? (
             <Check className="h-4 w-4" aria-hidden="true" />
           ) : (

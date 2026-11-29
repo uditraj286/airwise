@@ -11,12 +11,12 @@ import type { AirSnapshot } from "@/lib/types";
 
 type View = "now" | "sources";
 
-const tone = (times: number): { bar: string; text: string } =>
-  times <= 1
-    ? { bar: "bg-aqi-good", text: "text-good" }
-    : times <= 3
-      ? { bar: "bg-aqi-moderate", text: "text-warn" }
-      : { bar: "bg-aqi-very-poor", text: "text-bad" };
+/** Colour for a reading by how many times over the WHO limit it is. */
+function tone(times: number): { bar: string; text: string } {
+  if (times <= 1) return { bar: "bg-aqi-good", text: "text-good" };
+  if (times <= 3) return { bar: "bg-aqi-moderate", text: "text-warn" };
+  return { bar: "bg-aqi-very-poor", text: "text-bad" };
+}
 
 function Row({ r, scale }: { r: PollutantReading; scale: number }) {
   const t = tone(r.times);

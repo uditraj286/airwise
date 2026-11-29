@@ -82,7 +82,9 @@ const round1 = (n: number): number => Math.round(n * 10) / 10;
 
 /** Open-Meteo returns wall-clock strings ("2026-11-18T14:00") in the location's zone; convert to UTC ISO. */
 export function localToUtcIso(local: string, offsetSeconds: number): string {
-  const asUtc = Date.parse(`${local.length === 16 ? `${local}:00` : local}Z`);
+  // Open-Meteo gives "2026-11-18T18:30" (no seconds); add them so every engine parses it the same way.
+  const withSeconds = local.length === 16 ? local + ":00" : local;
+  const asUtc = Date.parse(withSeconds + "Z");
   return new Date(asUtc - offsetSeconds * 1000).toISOString();
 }
 

@@ -10,6 +10,7 @@ import { signOutUser } from "@/lib/firebase/auth";
 import { isFirebaseConfigured } from "@/lib/firebase/config";
 import { useCloudStatus } from "@/lib/firebase/sync";
 import { useAlerts } from "@/lib/useAlerts";
+import { runInBackground } from "@/lib/async";
 
 const linkBase = "relative flex items-center gap-3 rounded-xl py-2.5 pl-4 pr-3 text-[15px] transition-colors";
 
@@ -59,7 +60,7 @@ function AlertsPromo() {
       {!enabled && (
         <button
           type="button"
-          onClick={() => void enable()}
+          onClick={() => runInBackground(enable())}
           disabled={permission === "denied"}
           className="mt-3 w-full rounded-full bg-[#22c55e] px-4 py-2 text-label font-semibold text-[#052e16] transition-colors hover:bg-[#4ade80] disabled:opacity-70"
         >

@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { cleanAirCountdown, formatHms } from "@/lib/air/countdown";
 import type { DayOutlook } from "@/lib/air/dayWindows";
 import { useAlerts } from "@/lib/useAlerts";
+import { runInBackground } from "@/lib/async";
 
 /** "Time Tracker" in the reference: a live countdown to the next clean-air window, with an alerts button. */
 export function CountdownCard({ outlook }: { outlook: Pick<DayOutlook, "slots"> }) {
@@ -29,7 +30,7 @@ export function CountdownCard({ outlook }: { outlook: Pick<DayOutlook, "slots"> 
         {permission !== "unsupported" && (
           <button
             type="button"
-            onClick={() => void enable()}
+            onClick={() => runInBackground(enable())}
             disabled={enabled || permission === "denied"}
             aria-label={enabled ? "Smog alerts are on" : "Turn on smog alerts"}
             className="grid h-10 w-10 place-items-center rounded-full bg-white/15 transition-colors hover:bg-white/25 disabled:cursor-default"

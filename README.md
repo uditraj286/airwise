@@ -15,10 +15,10 @@ AirWise reads **live air data for the exact place a family lives**. It blends ne
 | Parameter | Evidence |
 |---|---|
 | **Problem statement alignment** | [Feature map](#problem-statement--feature-map) below: every phrase of the brief maps to a shipped feature and the file that implements it. |
-| **Code quality** | TypeScript `strict` + `noUncheckedIndexedAccess`, ESLint and Prettier clean and enforced in CI. Pure domain logic in `src/lib/**` with small UI components and state in hooks (`useWizard`, `usePlaceSearch`, `useAuthForm`); one zod schema per contract, shared by client, server and LLM; one shared "best time to go out" for every screen ([ADR-0006](docs/adr/0006-one-best-time-window.md)). Design decisions in [`docs/adr/`](docs/adr) and the [project handbook](AGENTS.md). |
+| **Code quality** | TypeScript `strict` + `noUncheckedIndexedAccess`; ESLint with **SonarJS** code-smell rules (cognitive complexity ≤ 15, no nested conditionals, linear-time regexes), and Prettier. All are clean with zero suppressions and enforced in CI. One logger, `no-console` elsewhere. Pure domain logic in `src/lib/**` with small UI components and state in hooks (`useWizard`, `usePlaceSearch`, `useAuthForm`); one zod schema per contract, shared by client, server and LLM; one shared "best time to go out" for every screen ([ADR-0006](docs/adr/0006-one-best-time-window.md)). Design decisions in [`docs/adr/`](docs/adr), the [project handbook](AGENTS.md) and the [changelog](CHANGELOG.md). MIT [licence](LICENSE). |
 | **Security** | [`SECURITY.md`](SECURITY.md): threat model, mitigations and the code behind each. Nonce-based CSP (no inline scripts) and security headers; zod on every boundary; per-IP rate limits; prompt-injection guard; owner-only Firestore rules; secrets server-only; gitleaks and `npm audit` in CI. |
 | **Efficiency** | [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md): layered caching (55-second air cache, 24-hour place-name cache, shared station feed, day-and-household plan cache), one shared live-air feed per app, a batched endpoint for saved places, below-the-fold cards loaded on demand, hand-built SVG charts (no chart library). |
-| **Testing** | **291 unit, component and route tests** (Vitest; coverage over lib, components and API routes is 96% of lines, with gates of 95% lines, 92% statements, 90% functions and 84% branches enforced in CI) and **36 Playwright end-to-end flows**, including a keyboard-only journey and axe scans. See [Testing](#testing). |
+| **Testing** | **297 unit, component and route tests** (Vitest; coverage over lib, components and API routes is 96% of lines, with gates of 95% lines, 92% statements, 90% functions and 84% branches enforced in CI) and **36 Playwright end-to-end flows**, including a keyboard-only journey and axe scans. See [Testing](#testing). |
 | **Accessibility** | [`ACCESSIBILITY.md`](ACCESSIBILITY.md): WCAG 2.2 AA, axe scans of **9 pages × light and dark** with zero WCAG violations of any impact (plus best-practice rules), full keyboard use, reduced motion, colour never used alone, plain-language units and a glossary, Hindi UI. |
 
 ---
@@ -126,7 +126,7 @@ npm run check      # lint + typecheck + Prettier + unit tests with the coverage 
 npm run test:e2e   # production build + Playwright + axe accessibility scans
 ```
 
-- **Unit, component and route tests (291, Vitest + Testing Library)** cover:
+- **Unit, component and route tests (297, Vitest + Testing Library)** cover:
   - the air pipeline: NAQI, station blending and calibration, the day windows, alerts, the activity advisor, the outing planner and the countdown;
   - the impact model;
   - Gemini paths (success, timeouts, fallbacks, plain-text streaming);

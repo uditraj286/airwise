@@ -80,11 +80,8 @@ export function ChangeChip({
   if (value === null || !Number.isFinite(value)) return null;
   const up = value > 0;
   const good = up === higherIsBetter;
-  const tone = hero
-    ? "border-white/60 text-white"
-    : good
-      ? "border-good/50 text-good"
-      : "border-bad/50 text-bad";
+  let tone = good ? "border-good/50 text-good" : "border-bad/50 text-bad";
+  if (hero) tone = "border-white/60 text-white";
   return (
     <span
       className={`mr-1.5 inline-flex items-center rounded-md border px-1.5 py-px text-caption font-semibold tabular-nums ${tone}`}

@@ -6,7 +6,9 @@ import { z } from "zod";
 import { ChatMessage, type Turn } from "@/components/chat/ChatMessage";
 import { Composer, MAX_LEN } from "@/components/chat/Composer";
 import { Logo } from "@/components/layout/Logo";
+import { greeting } from "@/lib/dashboard";
 import { createStore, todayKey, useProfile } from "@/lib/profile/store";
+import { runInBackground } from "@/lib/async";
 
 const SUGGESTIONS = [
   { icon: Baby, title: "Can the kids play outside?", detail: "after school today" },
@@ -24,11 +26,6 @@ const historyStore = createStore<z.infer<typeof HistorySchema> | null>(
   HistorySchema.nullable(),
   null,
 );
-
-function greeting(): string {
-  const h = new Date().getHours();
-  return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
-}
 
 /** Chat grounded in live air data and the household; streams plain-text answers. */
 export function ChatView() {
@@ -106,7 +103,7 @@ export function ChatView() {
     const lastUser = [...turns].reverse().find((t) => t.role === "user");
     if (!lastUser) return;
     const cut = turns.lastIndexOf(lastUser);
-    void ask(lastUser.text, turns.slice(0, cut));
+    runInBackground(ask(lastUser.text, turns.slice(0, cut)));
   };
 
   const empty = turns.length === 0;
@@ -139,7 +136,7 @@ export function ChatView() {
             <Logo className="h-7 w-7 text-brand" />
           </span>
           <h1 className="animate-in mt-5 text-2xl font-semibold tracking-tight sm:text-[32px]">
-            {greeting()}
+            {greeting(new Date().getHours())}
             {name}. What would you like to know?
           </h1>
           <p className="animate-in mt-2 max-w-md text-label text-muted">
@@ -150,7 +147,7 @@ export function ChatView() {
               <li key={title} className="animate-in" style={{ animationDelay: `${80 + i * 60}ms` }}>
                 <button
                   type="button"
-                  onClick={() => void ask(`${title} (${detail})`, [])}
+                  onClick={() => runInBackground(ask(`${title} (${detail})`, []))}
                   className="flex w-full items-start gap-3 rounded-2xl border border-line bg-surface p-4 text-left transition-colors duration-200 hover:border-brand/50 hover:bg-brand/5"
                 >
                   <Icon className="mt-0.5 h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
@@ -191,7 +188,7 @@ export function ChatView() {
         <Composer
           value={input}
           onChange={setInput}
-          onSend={() => void ask(input, turns)}
+          onSend={() => runInBackground(ask(input, turns))}
           onStop={() => abortRef.current?.abort()}
           busy={busy}
           placeholder={empty ? "Ask anything about today's air…" : "Reply to AirWise…"}

@@ -39,7 +39,7 @@ export function SourcesDonut({
             viewBox="0 0 150 150"
             className="h-full w-full -rotate-90"
             role="img"
-            aria-label={`${title}: ${data.shares.map((s) => `${s.label} ${s.pct}%`).join(", ")}`}
+            aria-label={title + ": " + data.shares.map((s) => `${s.label} ${s.pct}%`).join(", ")}
           >
             {data.shares.map((s, i) => {
               const len = (s.pct / 100) * c;

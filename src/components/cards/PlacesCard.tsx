@@ -10,9 +10,26 @@ import { aqiCategory } from "@/lib/air/aqi";
 import { forgetPlace, rememberPlace, usePlaces, type Place } from "@/lib/places";
 import { useProfile } from "@/lib/profile/store";
 import type { BatchReading } from "@/lib/ai/schemas";
+import type { Language } from "@/lib/types";
 
 type Reading = { aqi: number } | "error" | undefined;
 const key = (p: Place): string => `${p.lat.toFixed(4)},${p.lon.toFixed(4)}`;
+
+/** One batched request for the current AQI at each point ("lat,lon;lat,lon"); a failed place reads "error". */
+async function fetchReadings(points: string, signal: AbortSignal): Promise<Record<string, Reading>> {
+  const keys = points ? points.split(";") : [];
+  const params = new URLSearchParams({ points, tzOffsetMin: String(new Date().getTimezoneOffset()) });
+  try {
+    const res = await fetch(`/api/air/batch?${params}`, { signal, cache: "no-store" });
+    if (!res.ok) throw new Error("unavailable");
+    const rows = (await res.json()) as BatchReading[];
+    return Object.fromEntries(
+      rows.map((r) => [`${r.lat.toFixed(4)},${r.lon.toFixed(4)}`, r.aqi === null ? "error" : { aqi: r.aqi }]),
+    );
+  } catch {
+    return Object.fromEntries(keys.map((k) => [k, "error" as const]));
+  }
+}
 
 /** Live AQI for a few saved places in one batched request, refreshed every 5 minutes (server-cached per place). */
 function usePlaceReadings(places: Place[]): Record<string, Reading> {
@@ -21,31 +38,11 @@ function usePlaceReadings(places: Place[]): Record<string, Reading> {
   const list = places.map(key).join(";");
   useEffect(() => {
     const ctrl = new AbortController();
-    const keys = list ? list.split(";") : [];
-    const load = (): void => {
-      const params = new URLSearchParams({
-        points: list,
-        tzOffsetMin: String(new Date().getTimezoneOffset()),
-      });
-      fetch(`/api/air/batch?${params}`, { signal: ctrl.signal, cache: "no-store" })
-        .then((r) =>
-          r.ok ? (r.json() as Promise<BatchReading[]>) : Promise.reject(new Error("unavailable")),
-        )
-        .then((rows) =>
-          setReadings(
-            Object.fromEntries(
-              rows.map((r) => [
-                `${r.lat.toFixed(4)},${r.lon.toFixed(4)}`,
-                r.aqi === null ? "error" : { aqi: r.aqi },
-              ]),
-            ),
-          ),
-        )
-        .catch(() => {
-          if (!ctrl.signal.aborted) setReadings(Object.fromEntries(keys.map((k) => [k, "error" as const])));
-        });
+    const load = async (): Promise<void> => {
+      const next = await fetchReadings(list, ctrl.signal);
+      if (!ctrl.signal.aborted) setReadings(next);
     };
-    load();
+    load().catch(() => undefined);
     const t = setInterval(load, 5 * 60_000);
     return () => {
       ctrl.abort();
@@ -53,6 +50,20 @@ function usePlaceReadings(places: Place[]): Record<string, Reading> {
     };
   }, [list]);
   return readings;
+}
+
+/** A place's live AQI, a loading shimmer, or "Unavailable". */
+function PlaceReading({ reading, language }: { reading: Reading; language: Language }) {
+  if (reading === undefined) return <span className="skeleton block h-5 w-16" aria-label="Loading" />;
+  if (reading === "error") return <span className="text-caption text-muted">Unavailable</span>;
+  const cat = aqiCategory(reading.aqi);
+  return (
+    <span className="flex items-center gap-2">
+      <span className={`h-2.5 w-2.5 rounded-full ${AQI_BG[cat]}`} aria-hidden="true" />
+      <span className="text-[17px] font-semibold tabular-nums">{reading.aqi}</span>
+      <span className="hidden text-caption text-muted sm:inline">{categoryLabel(language, cat)}</span>
+    </span>
+  );
 }
 
 /** "Your places": compare live air at home, school, office or relatives' homes, and switch with one tap. */
@@ -101,7 +112,6 @@ export function PlacesCard() {
       <ul className="mt-4 divide-y divide-line">
         {shown.map((p, i) => {
           const r = readings[key(p)];
-          const cat = r && r !== "error" ? aqiCategory(r.aqi) : null;
           return (
             <li key={key(p)} className="flex items-center gap-3 py-3">
               <span
@@ -118,19 +128,7 @@ export function PlacesCard() {
                 </span>
               </span>
               <span className="shrink-0 text-right">
-                {r === undefined ? (
-                  <span className="skeleton block h-5 w-16" aria-label="Loading" />
-                ) : r === "error" ? (
-                  <span className="text-caption text-muted">Unavailable</span>
-                ) : (
-                  <span className="flex items-center gap-2">
-                    <span className={`h-2.5 w-2.5 rounded-full ${AQI_BG[cat!]}`} aria-hidden="true" />
-                    <span className="text-[17px] font-semibold tabular-nums">{r.aqi}</span>
-                    <span className="hidden text-caption text-muted sm:inline">
-                      {categoryLabel(profile.language, cat!)}
-                    </span>
-                  </span>
-                )}
+                <PlaceReading reading={r} language={profile.language} />
               </span>
               {i > 0 && (
                 <span className="flex shrink-0 gap-1">

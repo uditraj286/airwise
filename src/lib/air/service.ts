@@ -93,6 +93,37 @@ export interface AirDeps {
   fetchImpl?: typeof fetch;
 }
 
+/** "My location" (shared GPS) becomes a real place name, so the dashboard and source estimates can use it. */
+async function namedLocation(
+  location: AirSnapshot["location"],
+  fetchImpl?: typeof fetch,
+): Promise<AirSnapshot["location"]> {
+  if (!isGenericPlaceName(location.name)) return location;
+  const place = await reverseGeocode(location.lat, location.lon, fetchImpl);
+  return place ? { ...location, name: place } : location;
+}
+
+/** Google Air Quality when a key is set; undefined (and a log line) when it is missing or fails. */
+async function tryGoogle(location: AirSnapshot["location"], deps: AirDeps): Promise<AirSnapshot | undefined> {
+  if (!deps.googleKey) return undefined;
+  try {
+    return await fetchGoogle(location, deps.googleKey, deps.utcOffsetSeconds ?? 0, deps.fetchImpl);
+  } catch (err) {
+    logWarn("air", `Google AQ failed, falling back to Open-Meteo: ${errorMessage(err)}`);
+    return undefined;
+  }
+}
+
+/** The Open-Meteo model forecast plus nearby CPCB stations, fetched in parallel. */
+async function modelWithStations(location: AirSnapshot["location"], deps: AirDeps): Promise<AirSnapshot> {
+  const stationPromise = deps.stations ? fetchStation(location, deps.refresh, deps.fetchImpl) : undefined;
+  // One quick retry: the free model API occasionally times out under load.
+  const model = await fetchOpenMeteo(location, deps.fetchImpl).catch(() =>
+    fetchOpenMeteo(location, deps.fetchImpl),
+  );
+  return { ...model, station: await stationPromise };
+}
+
 /**
  * Resolve air quality for a location: cache → Google Air Quality API (if keyed) → Open-Meteo → error.
  * Provider failures degrade gracefully instead of breaking the dashboard.
@@ -103,11 +134,7 @@ export async function getAirSnapshot(
 ): Promise<AirSnapshot> {
   if (deps.mock) return mockSnapshot(location, new Date(), deps.utcOffsetSeconds ?? 19800);
 
-  // "My location" (shared GPS) becomes a real place name, so the dashboard and source estimates can use it.
-  if (isGenericPlaceName(location.name)) {
-    const place = await reverseGeocode(location.lat, location.lon, deps.fetchImpl);
-    if (place) location = { ...location, name: place };
-  }
+  location = await namedLocation(location, deps.fetchImpl);
 
   const key = cacheKey(location.lat, location.lon);
   const cached = cache.get(key);
@@ -116,22 +143,10 @@ export async function getAirSnapshot(
   }
 
   const weatherPromise = fetchWeather(location.lat, location.lon, deps.fetchImpl);
-  let snapshot: AirSnapshot | undefined;
-  if (deps.googleKey) {
-    try {
-      snapshot = await fetchGoogle(location, deps.googleKey, deps.utcOffsetSeconds ?? 0, deps.fetchImpl);
-    } catch (err) {
-      logWarn("air", `Google AQ failed, falling back to Open-Meteo: ${errorMessage(err)}`);
-    }
-  }
+  let snapshot = await tryGoogle(location, deps);
   if (!snapshot) {
-    const stationPromise = deps.stations ? fetchStation(location, deps.refresh, deps.fetchImpl) : undefined;
     try {
-      // One quick retry: the free model API occasionally times out under load.
-      snapshot = await fetchOpenMeteo(location, deps.fetchImpl).catch(() =>
-        fetchOpenMeteo(location, deps.fetchImpl),
-      );
-      snapshot = { ...snapshot, station: await stationPromise };
+      snapshot = await modelWithStations(location, deps);
     } catch (err) {
       if (cached && deps.allowStale) return { ...cached.snapshot, location, station: undefined, stale: true };
       throw err;

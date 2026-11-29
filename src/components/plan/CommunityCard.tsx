@@ -6,6 +6,12 @@ import { useState } from "react";
 import { Card } from "@/components/ui/Card";
 import type { DailyPlan } from "@/lib/ai/plan";
 import { useCommunity } from "@/lib/firebase/hooks";
+import { runInBackground } from "@/lib/async";
+
+function pledgeLabel(count: number, co2: number): string {
+  const swaps = count > 1 ? "swaps" : "swap";
+  return `Pledge our ${count} ${swaps} (−${co2} kilograms CO₂ each week)`;
+}
 
 /** Community tip, a shareable message, and an anonymous city-wide pledge counter stored in Firestore. */
 export function CommunityCard({ plan }: { plan: DailyPlan }) {
@@ -61,15 +67,13 @@ export function CommunityCard({ plan }: { plan: DailyPlan }) {
           {swaps.length > 0 && (
             <button
               type="button"
-              onClick={() => void onPledge()}
+              onClick={() => runInBackground(onPledge())}
               disabled={community.busy}
               aria-pressed={Boolean(community.myPledge)}
               className="mt-3 inline-flex items-center gap-2 rounded-full bg-good px-4 py-2 text-sm font-medium text-onbrand disabled:opacity-60"
             >
               <HandHeart className="h-4 w-4" aria-hidden="true" />
-              {community.myPledge
-                ? "Pledged ✓ (tap to withdraw)"
-                : `Pledge our ${swaps.length} swap${swaps.length > 1 ? "s" : ""} (−${swapCo2} kilograms CO₂ each week)`}
+              {community.myPledge ? "Pledged ✓ (tap to withdraw)" : pledgeLabel(swaps.length, swapCo2)}
             </button>
           )}
           {error && (
@@ -82,7 +86,7 @@ export function CommunityCard({ plan }: { plan: DailyPlan }) {
 
       <button
         type="button"
-        onClick={() => void share()}
+        onClick={() => runInBackground(share())}
         className="mt-4 inline-flex items-center gap-2 rounded-full border border-line px-4 py-2 text-sm hover:border-muted"
       >
         <Copy className="h-4 w-4" aria-hidden="true" />

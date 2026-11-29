@@ -2,7 +2,8 @@
   "name": "airwise",
   "version": "1.0.0",
   "private": true,
-  "description": "AirWise \u2014 a Gemini-powered smog companion that builds low-exposure, low-emission daily plans for families and explains the impact of every choice.",
+  "license": "MIT",
+  "description": "AirWise — a Gemini-powered smog companion that builds low-exposure, low-emission daily plans for families and explains the impact of every choice.",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -43,6 +44,7 @@
     "autoprefixer": "^10.6.2",
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.4.6",
+    "eslint-plugin-sonarjs": "^3.0.7",
     "jsdom": "^31.0.1",
     "postcss": "^8.5.33",
     "prettier": "^3.10.1",

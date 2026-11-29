@@ -21,6 +21,11 @@ const STEP_VIEW: Record<StepId, ComponentType<StepProps>> = {
 
 type Mode = "setup" | "edit";
 
+function submitLabel(last: boolean, mode: Mode): string {
+  if (!last) return "Continue";
+  return mode === "setup" ? "Go to my dashboard" : "Save household";
+}
+
 /**
  * Household setup as a 4-step wizard. `setup` is the full-screen first-run flow after sign-up or "Continue as guest";
  * `edit` is the Household page, where every step can be opened directly. `fresh` ignores any household already
@@ -66,7 +71,7 @@ function Wizard({ initial, save, mode }: { initial: Profile; save: (p: Profile) 
             </button>
           )}
           <button type="submit" className={pillPrimary}>
-            {last ? (mode === "setup" ? "Go to my dashboard" : "Save household") : "Continue"}
+            {submitLabel(last, mode)}
             {!last && <ArrowRight className="h-4 w-4" aria-hidden="true" />}
           </button>
         </div>

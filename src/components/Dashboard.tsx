@@ -64,11 +64,9 @@ export function Dashboard() {
   const station = outdated ? undefined : air.data?.station;
   const aqi = station?.aqi ?? air.data?.current.aqi ?? 0;
   const category = categoryLabel(profile.language, aqiCategory(aqi));
-  const aqiLabel = station
-    ? "Air quality now (AQI)"
-    : air.data?.source === "google"
-      ? "India AQI"
-      : t("kpi_aqi");
+  let aqiLabel = t("kpi_aqi");
+  if (station) aqiLabel = "Air quality now (AQI)";
+  else if (air.data?.source === "google") aqiLabel = "India AQI";
   const firstName = profile.members[0]?.name ?? "there";
   const dispersion = model?.data.weather ? ` ${DISPERSION_TEXT[model.data.weather.dispersion]}.` : "";
 

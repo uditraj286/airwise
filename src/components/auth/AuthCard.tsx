@@ -9,6 +9,7 @@ import { useAuthForm, type AuthMode } from "@/components/auth/useAuthForm";
 import { Segmented } from "@/components/ui/Segmented";
 import { isFirebaseConfigured } from "@/lib/firebase/config";
 import { useCloudStatus } from "@/lib/firebase/sync";
+import { runInBackground } from "@/lib/async";
 
 const COPY: Record<AuthMode, { title: string; lead: string; submit: string }> = {
   signin: {
@@ -35,7 +36,7 @@ export function AuthCard() {
   const forgotLink = (
     <button
       type="button"
-      onClick={() => void form.forgot()}
+      onClick={() => runInBackground(form.forgot())}
       className="text-caption text-muted underline-offset-2 hover:text-ink hover:underline"
     >
       Forgot password?
@@ -71,7 +72,7 @@ export function AuthCard() {
 
       <button
         type="button"
-        onClick={() => void form.google()}
+        onClick={() => runInBackground(form.google())}
         disabled={busy !== null}
         className="mt-6 flex w-full items-center justify-center gap-3 rounded-xl border border-line bg-surface px-4 py-2.5 text-[15px] font-medium transition-colors duration-200 hover:bg-subtle disabled:opacity-60"
       >
@@ -87,7 +88,7 @@ export function AuthCard() {
         <span className="h-px flex-1 bg-line" /> or with email <span className="h-px flex-1 bg-line" />
       </div>
 
-      <form onSubmit={(e) => void form.submit(e)} noValidate className="space-y-4">
+      <form onSubmit={(e) => runInBackground(form.submit(e))} noValidate className="space-y-4">
         {mode === "signup" && (
           <Field label="Your name" id={ids.name} error={errors.name}>
             <input
@@ -137,7 +138,7 @@ export function AuthCard() {
             {mode === "signin" && values.email && (
               <button
                 type="button"
-                onClick={() => void form.forgot()}
+                onClick={() => runInBackground(form.forgot())}
                 className="mt-1.5 font-medium underline underline-offset-2"
               >
                 Email me a reset link

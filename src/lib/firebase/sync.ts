@@ -17,6 +17,7 @@ import { doneStore, planStore, profileStore, todayKey } from "@/lib/profile/stor
 import { friendlyCloudError } from "@/lib/firebase/errors";
 import { markSynced, refreshCloudUser, setStatus } from "@/lib/firebase/status";
 import { errorMessage, logWarn } from "@/lib/log";
+import { runInBackground } from "@/lib/async";
 
 export { useCloudStatus, refreshCloudUser, type CloudState } from "@/lib/firebase/status";
 export { friendlyCloudError } from "@/lib/firebase/errors";
@@ -106,7 +107,7 @@ async function reconcile(user: User): Promise<void> {
       profileStore.write(remote);
       applyingRemote = false;
     } else if (profileStore.read()) {
-      void saveProfile(fb.db, user.uid, profileStore.read()!).catch(fail);
+      saveProfile(fb.db, user.uid, profileStore.read()!).catch(fail);
     }
     preserveProfile(user.uid);
     refreshCloudUser(user);
@@ -138,7 +139,7 @@ export function startCloudSync(): void {
       );
       return;
     }
-    void reconcile(user);
+    runInBackground(reconcile(user));
   });
   profileStore.subscribe(queueProfilePush);
   doneStore.subscribe(pushDay);

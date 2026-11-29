@@ -3,7 +3,8 @@
 import { Check, Megaphone, Share2 } from "lucide-react";
 import { useState } from "react";
 import { Card } from "@/components/ui/Card";
-import { shareOrCopy } from "@/lib/share";
+import { shareOrCopy, type ShareResult } from "@/lib/share";
+import { runInBackground } from "@/lib/async";
 
 export type Issue = "burning" | "dust" | "vehicle" | "industry";
 export const ISSUES: { value: Issue; label: string; detail: string }[] = [
@@ -43,6 +44,13 @@ export function complaintText(issue: Issue, place: string, aqi: number | null, w
     .join("\n");
 }
 
+const RESULT_TEXT: Record<ShareResult, string | null> = {
+  shared: "Shared",
+  copied: "Copied. Paste it into the app or message",
+  failed: "Couldn't copy. Select the text above instead",
+  cancelled: null,
+};
+
 /** Helps residents report burning, dust and smoke to the authorities, with a ready-to-send message. */
 export function ReportPollution({ place, aqi }: { place: string; aqi: number | null }) {
   const [issue, setIssue] = useState<Issue>("burning");
@@ -51,15 +59,7 @@ export function ReportPollution({ place, aqi }: { place: string; aqi: number | n
   const text = complaintText(issue, place, aqi, now);
   const act = async (): Promise<void> => {
     const r = await shareOrCopy(text);
-    setDone(
-      r === "shared"
-        ? "Shared"
-        : r === "copied"
-          ? "Copied. Paste it into the app or message"
-          : r === "failed"
-            ? "Couldn't copy. Select the text above instead"
-            : null,
-    );
+    setDone(RESULT_TEXT[r]);
   };
   return (
     <Card className="animate-in">
@@ -103,7 +103,7 @@ export function ReportPollution({ place, aqi }: { place: string; aqi: number | n
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <button
           type="button"
-          onClick={() => void act()}
+          onClick={() => runInBackground(act())}
           className="inline-flex items-center gap-2 rounded-full bg-brand px-4 py-2 text-label font-medium text-onbrand hover:bg-brand-strong"
         >
           {done ? (

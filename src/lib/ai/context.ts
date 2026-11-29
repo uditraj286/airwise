@@ -8,6 +8,11 @@ import type { AirDay } from "@/lib/impact/exposure";
 import { memberRisk, type Profile } from "@/lib/profile/schema";
 import type { AirSnapshot } from "@/lib/types";
 
+/** "yes (CADR 200 m³/h)" or "no", for the prompt. */
+function purifierText(home: Profile["home"]): string {
+  return home.hasPurifier ? "yes (CADR " + home.purifierCadrM3h + " m³/h)" : "no";
+}
+
 /** Group sorted hours into contiguous windows, e.g. [7,8,19,20,21] → "7–9 AM, 7–10 PM". */
 export function peakWindowsLabel(hours: number[]): string {
   const sorted = [...hours].sort((a, b) => a - b);
@@ -51,7 +56,7 @@ export function factsBlock(profile: Profile, air: AirSnapshot, ctx: PlanContext)
   const members = profile.members
     .map(
       (m) =>
-        `- ${m.name} (${m.ageGroup}${m.conditions.length ? `, ${m.conditions.join("/")}` : ""}; risk: ${memberRisk(m)}${m.outdoorActivity ? "; goes outdoors daily" : ""})`,
+        `- ${m.name} (${[m.ageGroup, ...(m.conditions.length ? [m.conditions.join("/")] : [])].join(", ")}; risk: ${memberRisk(m)}${m.outdoorActivity ? "; goes outdoors daily" : ""})`,
     )
     .join("\n");
   const actions = ctx.ranked
@@ -76,7 +81,7 @@ export function factsBlock(profile: Profile, air: AirSnapshot, ctx: PlanContext)
     `CLEANEST DAYTIME WINDOW: ${ctx.bestWindow} (~${ctx.day.pm25[ctx.bestHour]} µg/m³)`,
     `PEAK SMOG WINDOWS: ${ctx.peakWindows}`,
     `HOUSEHOLD:\n${members}`,
-    `HOME: stove=${profile.home.stove}, purifier=${profile.home.hasPurifier ? `yes (CADR ${profile.home.purifierCadrM3h} m³/h)` : "no"}, incense/coils=${profile.home.usesIncenseOrCoils ? "yes" : "no"}`,
+    `HOME: stove=${profile.home.stove}, purifier=${purifierText(profile.home)}, incense/coils=${profile.home.usesIncenseOrCoils ? "yes" : "no"}`,
     `COMMUTE: ${profile.commute.mode}, ${profile.commute.oneWayKm} km each way, ${profile.commute.daysPerWeek} days/week`,
     `CANDIDATE ACTIONS (pre-computed impact, ranked):\n${actions}`,
   ].join("\n");

@@ -19,7 +19,9 @@ export type Tier = ReturnType<typeof memberRisk>;
 /** The strictest group in the household, so advice protects the most vulnerable person by default. */
 export function householdTier(members: readonly Member[]): Tier {
   const risks = members.map(memberRisk);
-  return risks.includes("high") ? "high" : risks.includes("elevated") ? "elevated" : "standard";
+  if (risks.includes("high")) return "high";
+  if (risks.includes("elevated")) return "elevated";
+  return "standard";
 }
 export type Advice = "yes" | "care" | "no";
 
@@ -59,24 +61,39 @@ const ACTIVITIES: { id: ActivityId; label: string; vigorous: boolean }[] = [
 function limits(id: ActivityId, tier: Tier, vigorous: boolean): { yes: number; care: number } {
   if (id === "windows") return { yes: 1, care: 3 };
   if (id === "burning") return { yes: -1, care: -1 };
-  const base =
-    tier === "standard"
-      ? { yes: 2, care: 4 }
-      : tier === "elevated"
-        ? { yes: 1, care: 3 }
-        : { yes: 1, care: 2 };
+  const base = TIER_LIMITS[tier];
   return vigorous ? { yes: base.yes - 1, care: base.care - 1 } : base;
+}
+
+/** Highest AQI level (0 = Good … 5 = Severe) that is "yes" and "with care" for each group. */
+const TIER_LIMITS: Record<Tier, { yes: number; care: number }> = {
+  standard: { yes: 2, care: 4 },
+  elevated: { yes: 1, care: 3 },
+  high: { yes: 1, care: 2 },
+};
+
+const WINDOW_TEXT: Record<Advice, string> = {
+  yes: "Fine now, let fresh air in",
+  care: "Only for 10 minutes, then shut them",
+  no: "Keep them shut",
+};
+
+function adviceFor(level: number, lim: { yes: number; care: number }): Advice {
+  if (level <= lim.yes) return "yes";
+  if (level <= lim.care) return "care";
+  return "no";
+}
+
+/** Play for children, exercise for active adults, otherwise a walk. */
+function mainActivity(member: Member): ActivityId {
+  if (member.ageGroup === "child") return "play";
+  return member.outdoorActivity ? "exercise" : "walk";
 }
 
 function textFor(id: ActivityId, advice: Advice, vigorous: boolean): string {
   if (id === "burning")
     return "Never: it adds smoke for the whole street. Compost or hand it to waste collection";
-  if (id === "windows")
-    return advice === "yes"
-      ? "Fine now, let fresh air in"
-      : advice === "care"
-        ? "Only for 10 minutes, then shut them"
-        : "Keep them shut";
+  if (id === "windows") return WINDOW_TEXT[advice];
   if (advice === "yes") return "Fine now";
   if (advice === "care")
     return vigorous ? "Go easy, keep it short and wear an N95 mask" : "Keep it short and wear an N95 mask";
@@ -93,7 +110,7 @@ export function adviseActivity(
   const def = ACTIVITIES.find((a) => a.id === id) ?? ACTIVITIES[0]!;
   const lim = limits(id, tier, def.vigorous);
   const level = LEVEL[aqiCategory(air.current.aqi)];
-  const advice: Advice = level <= lim.yes ? "yes" : level <= lim.care ? "care" : "no";
+  const advice = adviceFor(level, lim);
   let better: string | null = null;
   if (advice !== "yes" && id !== "burning") {
     const window = cleanestWindow(air, now);
@@ -111,7 +128,7 @@ export function adviseAll(tier: Tier, air: AirSnapshot, now: Date = new Date()):
 
 /** The one outdoor activity that matters most for this person: play for children, exercise if active, else a walk. */
 export function memberAdvice(member: Member, air: AirSnapshot, now: Date = new Date()): ActivityVerdict {
-  const id: ActivityId = member.ageGroup === "child" ? "play" : member.outdoorActivity ? "exercise" : "walk";
+  const id: ActivityId = mainActivity(member);
   return adviseActivity(id, memberRisk(member), air, now);
 }
 

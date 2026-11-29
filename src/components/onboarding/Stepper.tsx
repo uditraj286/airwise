@@ -10,6 +10,19 @@ export const STEP_META: Record<StepId, { title: string; icon: typeof MapPin }> =
   travel: { title: "Getting around", icon: Route },
 };
 
+type StepState = "done" | "current" | "todo";
+
+function stepState(i: number, index: number): StepState {
+  if (i < index) return "done";
+  return i === index ? "current" : "todo";
+}
+
+const DOT_STYLE: Record<StepState, string> = {
+  current: "bg-white text-brand-strong",
+  done: "bg-white/25",
+  todo: "bg-white/10",
+};
+
 /** The list of setup steps on the dark side panel. Done steps (or any step, when editing) can be opened. */
 export function Stepper({
   steps,
@@ -26,13 +39,11 @@ export function Stepper({
     <ol className="flex flex-col gap-1" aria-label="Setup steps">
       {steps.map((id, i) => {
         const { title, icon: Icon } = STEP_META[id];
-        const state = i < index ? "done" : i === index ? "current" : "todo";
+        const state = stepState(i, index);
         const current = state === "current" ? "step" : undefined;
         const inner = (
           <>
-            <span
-              className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${state === "current" ? "bg-white text-brand-strong" : state === "done" ? "bg-white/25" : "bg-white/10"}`}
-            >
+            <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${DOT_STYLE[state]}`}>
               {state === "done" ? (
                 <Check className="h-4 w-4" aria-hidden="true" />
               ) : (

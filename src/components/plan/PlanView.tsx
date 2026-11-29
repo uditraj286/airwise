@@ -15,6 +15,7 @@ import { StatusPanel } from "@/components/ui/StatusPanel";
 import { countDone, groupBySlot } from "@/lib/plan/groups";
 import { useDoneActions, useProfile } from "@/lib/profile/store";
 import { usePlan } from "@/lib/usePlan";
+import { runInBackground } from "@/lib/async";
 
 /** Today's plan as a timeline, with verified impact numbers, per-person dose bars, health note and community card. */
 export function PlanView() {
@@ -45,7 +46,7 @@ export function PlanView() {
     return (
       <div className="space-y-6">
         {header()}
-        <StatusPanel kind="error" message={state.error} onRetry={() => void state.generate()} />
+        <StatusPanel kind="error" message={state.error} onRetry={() => runInBackground(state.generate())} />
       </div>
     );
   }
@@ -58,7 +59,7 @@ export function PlanView() {
     <div className="space-y-6">
       {header(
         <>
-          <button type="button" onClick={() => void state.generate()} className={pillPrimary}>
+          <button type="button" onClick={() => runInBackground(state.generate())} className={pillPrimary}>
             <RefreshCw className="h-4 w-4" aria-hidden="true" />
             New plan
           </button>

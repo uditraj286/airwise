@@ -53,35 +53,44 @@ export async function* streamChat(
   const models = geminiModels();
   for (const [i, model] of models.entries()) {
     if (i > 0 && models[i - 1] === model) await backoff(800);
-    let produced = false;
-    const plain = new PlainTextStream();
-    try {
-      const stream = await ai.models.generateContentStream({
-        model,
-        contents,
-        config: {
-          systemInstruction: chatSystemPrompt(profile.language),
-          temperature: 0.5,
-          maxOutputTokens: 600,
-        },
-      });
-      for await (const chunk of stream) {
-        if (!chunk.text) continue;
-        produced = true;
-        const text = plain.push(chunk.text);
-        if (text) yield text;
-      }
-      const rest = plain.flush();
-      if (rest) yield rest;
-      if (produced) return;
-    } catch (err) {
-      logWarn("chat", `Gemini chat via ${model} failed: ${errorMessage(err)}`);
-      if (produced) {
-        const rest = plain.flush();
-        if (rest) yield rest;
-        return; // partial answer already streamed; don't append a second one
-      }
-    }
+    const answered = yield* streamFromModel(ai, model, contents, profile.language);
+    if (answered) return;
   }
   yield ruleAnswer(profile, air, now);
+}
+
+type Gemini = NonNullable<ReturnType<typeof getGemini>>;
+type Contents = { role: string; parts: { text: string }[] }[];
+
+/**
+ * Stream one model's answer as plain text. Returns true once any text was produced: a failure after that
+ * keeps the partial answer instead of starting a second one, and a failure before it lets the caller try
+ * the next model.
+ */
+async function* streamFromModel(
+  ai: Gemini,
+  model: string,
+  contents: Contents,
+  language: Profile["language"],
+): AsyncGenerator<string, boolean> {
+  let produced = false;
+  const plain = new PlainTextStream();
+  try {
+    const stream = await ai.models.generateContentStream({
+      model,
+      contents,
+      config: { systemInstruction: chatSystemPrompt(language), temperature: 0.5, maxOutputTokens: 600 },
+    });
+    for await (const chunk of stream) {
+      if (!chunk.text) continue;
+      produced = true;
+      const text = plain.push(chunk.text);
+      if (text) yield text;
+    }
+  } catch (err) {
+    logWarn("chat", `Gemini chat via ${model} failed: ${errorMessage(err)}`);
+  }
+  const rest = plain.flush();
+  if (produced && rest) yield rest;
+  return produced;
 }

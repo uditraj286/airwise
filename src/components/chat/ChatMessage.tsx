@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Logo } from "@/components/layout/Logo";
 import { ThinkingIndicator } from "@/components/chat/ThinkingIndicator";
 import { toPlainText } from "@/lib/ai/plainText";
+import { runInBackground } from "@/lib/async";
 
 export interface Turn {
   role: "user" | "assistant";
@@ -73,7 +74,7 @@ export function ChatMessage({
           >
             <button
               type="button"
-              onClick={() => void copy()}
+              onClick={() => runInBackground(copy())}
               className="rounded-lg p-1.5 text-muted hover:bg-subtle hover:text-ink"
               aria-label={copied ? "Copied" : "Copy answer"}
             >

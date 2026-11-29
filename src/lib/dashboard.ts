@@ -32,8 +32,11 @@ export function dashboardModel(
 }
 export type DashboardModel = ReturnType<typeof dashboardModel>;
 
-export const greeting = (hour: number): string =>
-  hour < 5 ? "Good evening" : hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+export function greeting(hour: number): string {
+  if (hour >= 5 && hour < 12) return "Good morning";
+  if (hour >= 12 && hour < 17) return "Good afternoon";
+  return "Good evening";
+}
 
 /** Who measured the headline reading. */
 export function providerName(hasStation: boolean, source: AirSnapshot["source"] | undefined): string {

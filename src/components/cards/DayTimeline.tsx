@@ -62,15 +62,8 @@ export function DayTimeline({ air }: { air: AirSnapshot }) {
         <div className="mt-2 flex text-caption text-muted" aria-hidden="true">
           {outlook.slots.map((s, i) => (
             <span key={s.time} className="flex-1 whitespace-nowrap">
-              {i % 3 === 0 ? (
-                i === 0 ? (
-                  <strong className="font-medium text-ink">Now</strong>
-                ) : (
-                  slotLabel(s)
-                )
-              ) : (
-                ""
-              )}
+              {i === 0 && <strong className="font-medium text-ink">Now</strong>}
+              {i > 0 && i % 3 === 0 && slotLabel(s)}
             </span>
           ))}
         </div>

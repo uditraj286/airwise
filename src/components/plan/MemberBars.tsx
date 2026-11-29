@@ -2,6 +2,13 @@ import { Card } from "@/components/ui/Card";
 import { Unit } from "@/components/ui/Unit";
 import type { DailyPlan } from "@/lib/ai/plan";
 
+/** "35% less with the plan", or "No estimated change". */
+function cutLabel(cut: number): string {
+  if (cut === 0) return "No estimated change";
+  const direction = cut > 0 ? "less" : "more";
+  return `${Math.abs(cut)}% ${direction} with the plan`;
+}
+
 /** Per-person particles breathed in, with and without the plan. */
 export function MemberBars({ plan, names }: { plan: DailyPlan; names: Record<string, string> }) {
   const entries = Object.entries(plan.impact.byMember);
@@ -28,11 +35,7 @@ export function MemberBars({ plan, names }: { plan: DailyPlan; names: Record<str
             <li key={id}>
               <div className="flex items-baseline justify-between gap-3">
                 <span className="min-w-0 truncate font-medium">{names[id] ?? id}</span>
-                <span className="shrink-0 font-medium tabular-nums">
-                  {cut === 0
-                    ? "No estimated change"
-                    : `${Math.abs(cut)}% ${cut > 0 ? "less" : "more"} with the plan`}
-                </span>
+                <span className="shrink-0 font-medium tabular-nums">{cutLabel(cut)}</span>
               </div>
               <div className="relative mt-1.5 h-2.5 rounded-full bg-subtle" aria-hidden="true">
                 <div

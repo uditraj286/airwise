@@ -38,7 +38,7 @@ export function useWizard(initial: Profile, save: (p: Profile) => void) {
     }
     save(parsed.data);
     const main = parsed.data.members[0]?.name;
-    if (main) void updateAccountName(main).catch(() => undefined);
+    if (main) updateAccountName(main).catch(() => undefined);
     router.push("/");
   };
 

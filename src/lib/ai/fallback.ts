@@ -8,8 +8,21 @@ import type { AirSnapshot } from "@/lib/types";
 export type Slot = "morning" | "afternoon" | "evening" | "night" | "anytime" | "this_week";
 export const SLOT_ORDER: Slot[] = ["morning", "afternoon", "evening", "night", "anytime", "this_week"];
 
-const slotOfHour = (h: number): Slot =>
-  h < 12 ? "morning" : h < 17 ? "afternoon" : h < 21 ? "evening" : "night";
+/** Part of the day a local hour belongs to: before 12, 12–5 PM, 5–9 PM, otherwise night. */
+export function slotOfHour(h: number): Slot {
+  if (h < 12) return "morning";
+  if (h < 17) return "afternoon";
+  if (h < 21) return "evening";
+  return "night";
+}
+
+/** "Aarav and Dadi are high-risk today…", or general advice when nobody is. */
+function healthNoteFor(highRisk: readonly string[]): string {
+  if (highRisk.length === 0)
+    return "Watch for coughing, itchy eyes or breathlessness, especially in children and elders, and contact a doctor if symptoms persist.";
+  const verb = highRisk.length > 1 ? "are" : "is";
+  return `${highRisk.join(", ")} ${verb} high-risk today. Keep inhalers or medicines handy and see a doctor for breathlessness, chest pain or persistent wheezing.`;
+}
 
 /** Deterministic slot per action, based on today's windows (never left to the model). */
 export function slotFor(id: ActionId, ctx: PlanContext): Slot {
@@ -89,9 +102,7 @@ export function rulePlan(profile: Profile, air: AirSnapshot, ctx: PlanContext): 
       why: CATALOGUE[id].how,
       forWhom: forWhom(id, profile),
     })),
-    healthNote: highRisk.length
-      ? `${highRisk.join(", ")} ${highRisk.length > 1 ? "are" : "is"} high-risk today. Keep inhalers or medicines handy and see a doctor for breathlessness, chest pain or persistent wheezing.`
-      : "Watch for coughing, itchy eyes or breathlessness, especially in children and elders, and contact a doctor if symptoms persist.",
+    healthNote: healthNoteFor(highRisk),
     communityTip:
       "Propose a no-burning pledge and a car-pool group in your housing society chat; shared action lowers everyone's air.",
   };

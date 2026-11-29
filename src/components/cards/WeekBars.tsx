@@ -10,6 +10,12 @@ import type { AirSnapshot, Language } from "@/lib/types";
 const DAY = new Intl.DateTimeFormat("en", { weekday: "short", timeZone: "UTC" });
 const LONG = new Intl.DateTimeFormat("en", { weekday: "long", timeZone: "UTC" });
 
+/** Striped for forecast days, darkest for today, lighter for the past. */
+function barFill(forecast: boolean, isToday: boolean): string {
+  if (forecast) return "hatch";
+  return isToday ? "bg-brand-strong" : "bg-brand/70";
+}
+
 /** Pill bar chart of daily fine smoke: solid for days measured, striped for forecast days, as in the reference. */
 export function WeekBars({ air, lang }: { air: AirSnapshot; lang: Language }) {
   const days = dailyAverages(air).slice(-7);
@@ -65,7 +71,7 @@ export function WeekBars({ air, lang }: { air: AirSnapshot; lang: Language }) {
                 onFocus={() => setFocus(i)}
                 onBlur={() => setFocus(null)}
                 aria-label={`${name(d.date)}${forecast ? " (forecast)" : ""}: ${d.pm25} micrograms per cubic metre, ${categoryLabel(lang, cat)}`}
-                className={`bar-grow w-full max-w-[64px] rounded-full ${forecast ? "hatch" : isToday ? "bg-brand-strong" : "bg-brand/70"}`}
+                className={`bar-grow w-full max-w-[64px] rounded-full ${barFill(forecast, isToday)}`}
                 style={{ height: `${Math.max(14, (d.pm25 / max) * 100)}%`, animationDelay: `${i * 40}ms` }}
               />
               <span

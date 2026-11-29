@@ -62,11 +62,9 @@ export function classifyHours(
   return points.map((p) => {
     const category = aqiCategory(p.aqi);
     const clean = category === "good" || category === "satisfactory";
-    const verdict: Verdict = inWindow(best, p.time)
-      ? "best"
-      : p.pm25 >= avoidFrom && !clean
-        ? "avoid"
-        : "okay";
+    let verdict: Verdict = "okay";
+    if (inWindow(best, p.time)) verdict = "best";
+    else if (p.pm25 >= avoidFrom && !clean) verdict = "avoid";
     const t = Date.parse(p.time);
     return {
       time: p.time,

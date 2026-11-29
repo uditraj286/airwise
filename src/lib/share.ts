@@ -29,6 +29,10 @@ export interface ShareInput {
   language: Language;
 }
 
+/** "1. Shut windows 2. Wear an N95" */
+const numbered = (steps: readonly string[]): string =>
+  steps.map((s, i) => String(i + 1) + ". " + s).join(" ");
+
 /** Plain-text daily summary a family can forward to relatives or a housing-society group. */
 export function shareText({ city, aqi, category, outlook, steps, language }: ShareInput): string {
   const place = city.split(",")[0] ?? city;
@@ -38,7 +42,7 @@ export function shareText({ city, aqi, category, outlook, steps, language }: Sha
     if (outlook.goOut) lines.push(`बाहर जाने का सबसे अच्छा समय: ${outlook.goOut.label}`);
     if (outlook.stayIn.length)
       lines.push(`घर में रहें, खिड़कियाँ बंद: ${outlook.stayIn.map((w) => w.label).join(", ")}`);
-    if (top.length) lines.push(`आज के कदम: ${top.map((s, i) => `${i + 1}. ${s}`).join(" ")}`);
+    if (top.length) lines.push(`आज के कदम: ${numbered(top)}`);
     return lines.join("\n");
   }
   const lines = [`AirWise · ${place} today: AQI ${aqi} (${CATEGORY.en[category]})`];
@@ -48,7 +52,7 @@ export function shareText({ city, aqi, category, outlook, steps, language }: Sha
     );
   if (outlook.stayIn.length)
     lines.push(`Stay in, windows shut: ${outlook.stayIn.map((w) => w.label).join(", ")}`);
-  if (top.length) lines.push(`Today's steps: ${top.map((s, i) => `${i + 1}. ${s}`).join(" ")}`);
+  if (top.length) lines.push(`Today's steps: ${numbered(top)}`);
   return lines.join("\n");
 }
 

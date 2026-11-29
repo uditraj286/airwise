@@ -64,7 +64,9 @@ export function cityKey(name: string): string {
       .toLowerCase()
       .normalize("NFKD")
       .replace(/[^\p{L}\p{N}]+/gu, "-")
-      .replace(/^-+|-+$/g, "")
+      // runs were collapsed to a single "-" above, so at most one sits at each end
+      .replace(/^-/, "")
+      .replace(/-$/, "")
       .slice(0, 60) || "unknown"
   );
 }
