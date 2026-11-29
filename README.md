@@ -16,10 +16,10 @@ AirWise reads **live air data for the exact place a family lives**. It blends ne
 |---|---|
 | **Problem statement alignment** | [Feature map](#problem-statement--feature-map) below: every phrase of the brief maps to a shipped feature and the file that implements it. |
 | **Code quality** | TypeScript `strict` + `noUncheckedIndexedAccess`, ESLint and Prettier clean and enforced in CI. Pure domain logic in `src/lib/**` with small UI components and state in hooks (`useWizard`, `usePlaceSearch`, `useAuthForm`); one zod schema per contract, shared by client, server and LLM; one shared "best time to go out" for every screen ([ADR-0006](docs/adr/0006-one-best-time-window.md)). Design decisions in [`docs/adr/`](docs/adr) and the [project handbook](AGENTS.md). |
-| **Security** | [`SECURITY.md`](SECURITY.md): threat model, mitigations and the code behind each. Strict CSP and security headers; zod on every boundary; per-IP rate limits; prompt-injection guard; owner-only Firestore rules; secrets server-only; gitleaks and `npm audit` in CI. |
+| **Security** | [`SECURITY.md`](SECURITY.md): threat model, mitigations and the code behind each. Nonce-based CSP (no inline scripts) and security headers; zod on every boundary; per-IP rate limits; prompt-injection guard; owner-only Firestore rules; secrets server-only; gitleaks and `npm audit` in CI. |
 | **Efficiency** | [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md): layered caching (55-second air cache, 24-hour place-name cache, shared station feed, day-and-household plan cache), one shared live-air feed per app, a batched endpoint for saved places, below-the-fold cards loaded on demand, hand-built SVG charts (no chart library). |
-| **Testing** | **247 unit, component and route tests** (Vitest, coverage gate ≥ 80% enforced in CI) and **35 Playwright end-to-end flows**, including a keyboard-only journey and axe scans. See [Testing](#testing). |
-| **Accessibility** | [`ACCESSIBILITY.md`](ACCESSIBILITY.md): WCAG 2.1 AA, axe scans of **9 pages × light and dark** with zero serious or critical violations, full keyboard use, reduced motion, colour never used alone, plain-language units and a glossary, Hindi UI. |
+| **Testing** | **291 unit, component and route tests** (Vitest; coverage over lib, components and API routes is 96% of lines, with gates of 95% lines, 92% statements, 90% functions and 84% branches enforced in CI) and **36 Playwright end-to-end flows**, including a keyboard-only journey and axe scans. See [Testing](#testing). |
+| **Accessibility** | [`ACCESSIBILITY.md`](ACCESSIBILITY.md): WCAG 2.2 AA, axe scans of **9 pages × light and dark** with zero WCAG violations of any impact (plus best-practice rules), full keyboard use, reduced motion, colour never used alone, plain-language units and a glossary, Hindi UI. |
 
 ---
 
@@ -122,19 +122,21 @@ No keys? It still runs: air data comes from Open-Meteo and the station feed, and
 ## Testing
 
 ```bash
-npm run check      # lint + typecheck + Prettier + unit tests with the 80% coverage gate
+npm run check      # lint + typecheck + Prettier + unit tests with the coverage gates
 npm run test:e2e   # production build + Playwright + axe accessibility scans
 ```
 
-- **Unit, component and route tests (247, Vitest + Testing Library)** cover:
+- **Unit, component and route tests (291, Vitest + Testing Library)** cover:
   - the air pipeline: NAQI, station blending and calibration, the day windows, alerts, the activity advisor, the outing planner and the countdown;
   - the impact model;
   - Gemini paths (success, timeouts, fallbacks, plain-text streaming);
   - every API route (validation, rate limits, mock mode);
   - Firebase auth and sync (mocked);
   - hooks (plan re-fetch, ticks reset, auto-refresh);
-  - UI components (location combobox, report form, gauge, stat card).
-- **End-to-end (34, Playwright)**:
+  - every screen rendered inside the real app shell against the real API route handlers (`tests/unit/screens.test.tsx`): dashboard, plan, chat, health, hacks, settings, setup wizard and sign-in;
+  - signed-in, cloud-sync and notification paths with Firebase and the Notification API faked (`tests/unit/accounts-alerts.test.tsx`);
+  - the nonce Content-Security-Policy and the request proxy (`tests/unit/csp.test.ts`).
+- **End-to-end (36, Playwright)**:
   - the first visit → welcome → 4-step setup → dashboard → plan → tick;
   - a sample family;
   - dashboard numbers and plain units;
@@ -143,12 +145,12 @@ npm run test:e2e   # production build + Playwright + axe accessibility scans
   - chat in plain text;
   - login validation;
   - theme;
-  - security headers;
+  - security headers and the nonce CSP, with no CSP violations in the console;
   - health page;
   - share fallback;
   - location search;
   - a **keyboard-only journey**;
-  - **axe WCAG 2.1 AA on 9 pages × 2 themes**.
+  - **axe WCAG 2.2 AA + best practices on 9 pages × 2 themes**.
 - CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs gitleaks, lint, typecheck, format, unit tests with coverage, `npm audit`, and the full e2e suite on every push.
 
 ## Deploy (Google Cloud Run)

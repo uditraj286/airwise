@@ -1,33 +1,7 @@
 import type { NextConfig } from "next";
-
-const isDev = process.env.NODE_ENV !== "production";
-
-/** Strict Content-Security-Policy: same-origin APIs plus only the Google/Firebase origins sign-in and sync need. */
-/** Firebase Auth/Firestore endpoints (no other third-party origins are allowed). */
-const firebaseConnect = [
-  "https://firestore.googleapis.com",
-  "https://identitytoolkit.googleapis.com",
-  "https://securetoken.googleapis.com",
-  "https://firebaseinstallations.googleapis.com",
-  "https://*.firebaseapp.com",
-].join(" ");
-
-const csp = [
-  "default-src 'self'",
-  `script-src 'self' 'unsafe-inline' https://apis.google.com${isDev ? " 'unsafe-eval'" : ""}`,
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https://lh3.googleusercontent.com",
-  "font-src 'self' data:",
-  `connect-src 'self' ${firebaseConnect}`,
-  "frame-src https://*.firebaseapp.com https://accounts.google.com",
-  "frame-ancestors 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "object-src 'none'",
-].join("; ");
+import { API_CSP } from "./src/lib/security/csp";
 
 const securityHeaders = [
-  { key: "Content-Security-Policy", value: csp },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
@@ -42,7 +16,11 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    // Pages get a per-request nonce CSP from src/proxy.ts; API responses get a deny-all policy.
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      { source: "/api/:path*", headers: [{ key: "Content-Security-Policy", value: API_CSP }] },
+    ];
   },
 };
 

@@ -30,7 +30,7 @@ Upstream, the shared caches mean that many families in the same area cost about 
 ## Rendering and bundle
 - Below-the-fold dashboard cards (`DayTimeline`, `TrendCard`, `AirMixCard`, `PlacesCard`, `StationsCard`, `Glossary`) load on demand with `next/dynamic` and layout-shaped skeletons.
 - Charts are hand-built SVG/CSS. There is no chart library, and icons are tree-shaken from `lucide-react`.
-- All pages are pre-rendered as static shells; only the API routes run on the server.
+- Pages are rendered per request so each one carries its own CSP nonce (`src/proxy.ts`; nonces cannot exist in a static file). The pages are thin shells: data loads on the client from the cached API routes, and build assets stay immutable and CDN-cached, so the cost is a few milliseconds of server render per page view.
 - Measured client JavaScript for the whole app is about **500 KB gzipped** across 26 chunks. The largest single chunk (about 200 KB) is the Firebase SDK (Auth + Firestore).
 - **Roadmap:** load Firebase lazily after first paint, which would trim about 40% of first-load JavaScript.
 - `prefers-reduced-motion` also skips animation work.

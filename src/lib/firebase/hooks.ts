@@ -15,6 +15,7 @@ import {
 } from "@/lib/firebase/repo";
 import { useCloudStatus } from "@/lib/firebase/sync";
 import { todayKey } from "@/lib/profile/store";
+import { errorMessage, logWarn } from "@/lib/log";
 
 /** Last 7 days of logged progress from Firestore; null while unavailable (local-only mode). */
 export function useWeekSummary(refreshKey: string): WeekSummary | null {
@@ -68,7 +69,7 @@ export function useCommunity(locationName: string): {
         setStats(s);
         setMyPledge(p);
       })
-      .catch((err: Error) => console.warn("Community stats unavailable:", err.message));
+      .catch((err: unknown) => logWarn("community", `Community stats unavailable: ${errorMessage(err)}`));
     return () => {
       cancelled = true;
     };

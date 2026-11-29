@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { ChatMessage } from "@/components/chat/ChatMessage";
 import { Composer } from "@/components/chat/Composer";
 import { ThinkingIndicator } from "@/components/chat/ThinkingIndicator";
-import { groupBySlot } from "@/components/plan/PlanView";
+import { groupBySlot } from "@/lib/plan/groups";
 import { slotFor } from "@/lib/ai/fallback";
 import { buildContext } from "@/lib/ai/context";
 import { ACTION_IDS } from "@/lib/impact/catalogue";

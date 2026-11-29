@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
+import { headers } from "next/headers";
 import { AppShell } from "@/components/layout/AppShell";
 import "./globals.css";
 
@@ -21,11 +22,13 @@ export const viewport: Viewport = {
 /** Applies the saved theme before first paint to avoid a flash of the wrong theme. */
 const themeScript = `(function(){try{var t=localStorage.getItem('airwise.theme');var d=t==='dark';document.documentElement.classList.toggle('dark',d);function sync(){document.querySelector('meta[name=theme-color]')?.setAttribute('content',document.documentElement.classList.contains('dark')?'#09090b':'#f2f5fa')}sync();document.addEventListener('DOMContentLoaded',sync,{once:true});}catch(e){}})();`;
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  // Per-request nonce from src/proxy.ts, so this inline script passes the CSP without 'unsafe-inline'.
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
     <html lang="en" suppressHydrationWarning className={inter.variable}>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body className="font-sans">
         <AppShell>{children}</AppShell>

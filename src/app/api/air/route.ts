@@ -3,6 +3,7 @@ import { airDepsFromEnv } from "@/lib/air/deps";
 import { getAirSnapshot } from "@/lib/air/service";
 import { AirQuerySchema } from "@/lib/ai/schemas";
 import { enforceRateLimit, jsonError, limiters, validationError } from "@/lib/security/http";
+import { errorMessage, logError } from "@/lib/log";
 
 function noStore(response: NextResponse): NextResponse {
   response.headers.set("Cache-Control", "private, no-store");
@@ -25,7 +26,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     );
     return noStore(NextResponse.json(snapshot));
   } catch (err) {
-    console.error("Air data unavailable:", (err as Error).message);
+    logError("air", `Air data unavailable: ${errorMessage(err)}`);
     return noStore(jsonError(502, "Air-quality data is temporarily unavailable. Please try again shortly."));
   }
 }

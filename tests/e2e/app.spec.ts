@@ -67,7 +67,7 @@ test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
 });
 
-test.describe("accessibility (WCAG 2.1 AA)", () => {
+test.describe("accessibility (WCAG 2.2 AA + best practices)", () => {
   for (const path of Object.keys(PAGES)) {
     for (const theme of ["light", "dark"] as const) {
       test(`${path} has no serious axe violations in ${theme} mode`, async ({ page }) => {
@@ -75,10 +75,14 @@ test.describe("accessibility (WCAG 2.1 AA)", () => {
         await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
         await open(page, path, { seed: path !== "/setup" && path !== "/login" });
         const results = await new AxeBuilder({ page })
-          .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+          .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"])
           .analyze();
-        const serious = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
-        expect(serious.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual(
+        // Every WCAG 2.2 AA failure counts, whatever its impact; best-practice rules must have no serious issues.
+        const failing = results.violations.filter(
+          (v) =>
+            v.tags.some((t) => t.startsWith("wcag")) || v.impact === "serious" || v.impact === "critical",
+        );
+        expect(failing.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual(
           [],
         );
       });
@@ -217,7 +221,7 @@ test("chat shows plain-text answers with no markdown", async ({ page }) => {
   await open(page, "/ask");
   await page.getByLabel("Message AirWise").fill("When can the kids play outside?");
   await page.keyboard.press("Enter");
-  const answer = page.getByRole("list", { name: "Conversation" }).locator("li").nth(1);
+  const answer = page.getByRole("log", { name: "Conversation" }).locator("li").nth(1);
   await expect(answer).toContainText("Best time to be outside", { timeout: 20_000 });
   await expect(answer).not.toContainText("**");
   await expect(page.getByRole("button", { name: "Copy answer" })).toBeVisible();
@@ -264,9 +268,27 @@ test("theme toggle persists and keyboard skip link works", async ({ page }) => {
 test("security headers are set", async ({ request }) => {
   const res = await request.get("/");
   const h = res.headers();
-  expect(h["content-security-policy"]).toContain("frame-ancestors 'none'");
+  const csp = h["content-security-policy"]!;
+  expect(csp).toContain("frame-ancestors 'none'");
+  // Scripts need this response's nonce: no inline scripts without it.
+  expect(csp).toMatch(/script-src 'self' 'nonce-[A-Za-z0-9+/=]+' 'strict-dynamic'/);
+  expect(csp.split("; ").find((d) => d.startsWith("script-src"))).not.toContain("unsafe-inline");
   expect(h["x-content-type-options"]).toBe("nosniff");
   expect(h["x-powered-by"]).toBeUndefined();
+});
+
+test("pages run with the nonce policy and log no CSP violations", async ({ page }) => {
+  const problems: string[] = [];
+  page.on("console", (m) => {
+    if (m.type() === "error" && /Content Security Policy|CSP/i.test(m.text())) problems.push(m.text());
+  });
+  page.on("pageerror", (e) => problems.push(String(e)));
+  await open(page, "/login", { seed: false });
+  await page.getByRole("button", { name: "Continue as a guest" }).click();
+  await expect(page).toHaveURL(/\/setup/);
+  await open(page, "/");
+  await open(page, "/plan");
+  expect(problems).toEqual([]);
 });
 
 test("dashboard leads with the nearby station and labels the model forecast", async ({ page }) => {

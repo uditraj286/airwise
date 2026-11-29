@@ -11,3 +11,7 @@ next-env.d.ts
 .DS_Store
 .claude/
 playwright/.cache/
+
+# Demo-video tooling stays local
+scripts/demo/
+out/

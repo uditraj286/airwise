@@ -7,6 +7,7 @@ import { isGenericPlaceName, reverseGeocode } from "@/lib/air/place";
 import { fetchStation } from "@/lib/air/stations";
 import { fetchWeather } from "@/lib/air/weather";
 import type { AirSnapshot } from "@/lib/types";
+import { errorMessage, logWarn } from "@/lib/log";
 
 const cache = new TtlCache<{ snapshot: AirSnapshot; fetchedAt: number }>(55 * 60_000);
 const FRESH_MS = 55_000;
@@ -120,7 +121,7 @@ export async function getAirSnapshot(
     try {
       snapshot = await fetchGoogle(location, deps.googleKey, deps.utcOffsetSeconds ?? 0, deps.fetchImpl);
     } catch (err) {
-      console.warn("Google AQ failed, falling back to Open-Meteo:", (err as Error).message);
+      logWarn("air", `Google AQ failed, falling back to Open-Meteo: ${errorMessage(err)}`);
     }
   }
   if (!snapshot) {

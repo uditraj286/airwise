@@ -15,6 +15,12 @@ import type { AirSnapshot, AqiCategory } from "@/lib/types";
  */
 export type ActivityId = "walk" | "exercise" | "cycle" | "play" | "commute" | "windows" | "burning";
 export type Tier = ReturnType<typeof memberRisk>;
+
+/** The strictest group in the household, so advice protects the most vulnerable person by default. */
+export function householdTier(members: readonly Member[]): Tier {
+  const risks = members.map(memberRisk);
+  return risks.includes("high") ? "high" : risks.includes("elevated") ? "elevated" : "standard";
+}
 export type Advice = "yes" | "care" | "no";
 
 export interface ActivityVerdict {

@@ -17,12 +17,16 @@ const key = (p: Place): string => `${p.lat.toFixed(4)},${p.lon.toFixed(4)}`;
 /** Live AQI for a few saved places in one batched request, refreshed every 5 minutes (server-cached per place). */
 function usePlaceReadings(places: Place[]): Record<string, Reading> {
   const [readings, setReadings] = useState<Record<string, Reading>>({});
-  const list = places.map(key).join("|");
+  // One string key: the effect re-runs only when the set of places changes, not on every render.
+  const list = places.map(key).join(";");
   useEffect(() => {
     const ctrl = new AbortController();
-    const points = places.map((p) => `${p.lat.toFixed(4)},${p.lon.toFixed(4)}`).join(";");
+    const keys = list ? list.split(";") : [];
     const load = (): void => {
-      const params = new URLSearchParams({ points, tzOffsetMin: String(new Date().getTimezoneOffset()) });
+      const params = new URLSearchParams({
+        points: list,
+        tzOffsetMin: String(new Date().getTimezoneOffset()),
+      });
       fetch(`/api/air/batch?${params}`, { signal: ctrl.signal, cache: "no-store" })
         .then((r) =>
           r.ok ? (r.json() as Promise<BatchReading[]>) : Promise.reject(new Error("unavailable")),
@@ -38,8 +42,7 @@ function usePlaceReadings(places: Place[]): Record<string, Reading> {
           ),
         )
         .catch(() => {
-          if (!ctrl.signal.aborted)
-            setReadings(Object.fromEntries(places.map((p) => [key(p), "error" as const])));
+          if (!ctrl.signal.aborted) setReadings(Object.fromEntries(keys.map((k) => [k, "error" as const])));
         });
     };
     load();
@@ -48,7 +51,6 @@ function usePlaceReadings(places: Place[]): Record<string, Reading> {
       ctrl.abort();
       clearInterval(t);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `list` captures the places that matter
   }, [list]);
   return readings;
 }

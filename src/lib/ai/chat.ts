@@ -5,6 +5,7 @@ import { chatSystemPrompt, wrapUserQuestion } from "@/lib/ai/prompts";
 import { CATALOGUE } from "@/lib/impact/catalogue";
 import type { Profile } from "@/lib/profile/schema";
 import type { AirSnapshot } from "@/lib/types";
+import { errorMessage, logWarn } from "@/lib/log";
 
 export interface ChatTurn {
   role: "user" | "assistant";
@@ -74,7 +75,7 @@ export async function* streamChat(
       if (rest) yield rest;
       if (produced) return;
     } catch (err) {
-      console.warn(`Gemini chat via ${model} failed:`, (err as Error).message.slice(0, 160));
+      logWarn("chat", `Gemini chat via ${model} failed: ${errorMessage(err)}`);
       if (produced) {
         const rest = plain.flush();
         if (rest) yield rest;

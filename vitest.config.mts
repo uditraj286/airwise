@@ -1,10 +1,9 @@
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
-import path from "node:path";
 
 export default defineConfig({
   plugins: [react()],
-  resolve: { alias: { "@": path.resolve(__dirname, "src") } },
+  resolve: { alias: { "@": `${import.meta.dirname}/src` } },
   test: {
     environment: "jsdom",
     globals: true,
@@ -12,8 +11,10 @@ export default defineConfig({
     include: ["tests/unit/**/*.test.{ts,tsx}"],
     coverage: {
       provider: "v8",
-      include: ["src/lib/**/*.ts"],
-      thresholds: { lines: 80, functions: 80, branches: 75, statements: 80 },
+      include: ["src/lib/**/*.{ts,tsx}", "src/components/**/*.tsx", "src/app/api/**/*.ts", "src/proxy.ts"],
+      // Types only, and a static SVG logo with no behaviour.
+      exclude: ["src/lib/types.ts", "src/components/auth/GoogleMark.tsx"],
+      thresholds: { lines: 95, functions: 90, branches: 84, statements: 92 },
     },
   },
 });

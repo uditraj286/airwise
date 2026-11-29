@@ -3,36 +3,19 @@
 import { Cloud, LogIn, LogOut, Settings, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
 import { signOutUser } from "@/lib/firebase/auth";
 import { isFirebaseConfigured } from "@/lib/firebase/config";
 import { useCloudStatus } from "@/lib/firebase/sync";
+import { usePopover } from "@/components/ui/usePopover";
 
 /** Avatar button with an account menu: who you are, sign in / create account, or sign out. */
 export function AccountMenu({ fallbackInitial }: { fallbackInitial: string }) {
   const cloud = useCloudStatus();
   const router = useRouter();
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
+  const { open, setOpen, ref } = usePopover();
   const signedIn = cloud.state === "ready" && !cloud.isAnonymous;
   const label = signedIn ? (cloud.name ?? cloud.email ?? "Account") : "Guest";
   const initial = (signedIn ? (cloud.name ?? cloud.email ?? "A") : fallbackInitial).slice(0, 1).toUpperCase();
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent): void => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
 
   const item = "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-label hover:bg-subtle";
 

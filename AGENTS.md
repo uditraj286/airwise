@@ -34,7 +34,7 @@ Hackathon judging criteria the code is designed around: **Code Quality, Security
 | Weather | Open-Meteo forecast (wind, temperature, humidity), giving a "smog trapped / slow / dispersing" verdict |
 | Place names | OpenStreetMap Nominatim reverse geocoding plus the nearest Overpass settlement point (server-side, cached 24 h; the nearest settlement beats oversized village boundaries, e.g. Bihta not Bikram); Open-Meteo geocoding for city search |
 | Accounts and storage | Firebase 13: Auth (anonymous guest, email/password, Google) and Firestore with persistent local cache |
-| Tests | Vitest + Testing Library (unit, 80% coverage gate); Playwright + axe-core (end-to-end, WCAG 2.1 AA in light and dark mode) |
+| Tests | Vitest + Testing Library (unit, component and route tests; coverage gates 95% lines / 92% statements / 90% functions / 84% branches over lib, components and API routes); Playwright + axe-core (end-to-end, WCAG 2.2 AA + best practices in light and dark mode) |
 | Deploy | `Dockerfile` (non-root, Cloud Run ready); CI in `.github/workflows/ci.yml` |
 
 ---
@@ -54,7 +54,7 @@ npm run dev                  # http://localhost:3000
 | `npm run lint` | ESLint (must be clean) |
 | `npm run typecheck` | `tsc --noEmit` (must be clean) |
 | `npm test` | Vitest unit tests |
-| `npm run test:coverage` | Unit tests with the 80% coverage gate |
+| `npm run test:coverage` | Unit tests with the coverage gates |
 | `npm run test:e2e` | Playwright end-to-end tests + axe accessibility scan. Starts its own server with `AIRWISE_MOCK_DATA=1` and Firebase/Gemini env vars blanked. |
 | `npm run format` / `format:check` | Prettier write / check (CI enforces the check) |
 | `npm run check` | lint + typecheck + format check + coverage. Run before every commit. |
@@ -109,14 +109,17 @@ src/
                             HouseholdCard, ProgressGauge, CountdownCard, PlacesCard (your places, live AQI each),
                             StationsCard (live CPCB stations near you), DayTimeline, TrendCard, AirMixCard,
                             SourcesDonut, ImpactCard, Glossary
-    plan/                   PlanView (timeline by time of day), PlanItemCard, CommunityCard
+    health/                 ActivityAdvice ("Can we do this now?"), HelpCards (EmergencyLinks, WhenToGetHelp, MaskGuide)
+    plan/                   PlanView (page shell), SlotTimeline (steps by time of day), PlanItemCard, PlanImpactStats,
+                            MemberBars (per-person dose), CommunityCard
     chat/                   ChatView, ChatMessage, Composer, ThinkingIndicator
     auth/                   AuthCard (sign in / create account / Google / reset), useAuthForm (state, validation,
-                            safe same-site redirect), fields (Field, PasswordInput), GoogleMark
+                            safe same-site redirect), fields (Field, PasswordInput), GuestOptions (+ SignedIn), GoogleMark
     layout/                 AppShell (full-screen panels + setup gate), Sidebar (MENU/GENERAL + alerts promo),
-                            Topbar (search ⌘F, share, alerts bell, profile), AccountMenu, ThemeToggle, nav, Logo
-    ui/                     Card, PageHeader (+ pill button styles), Segmented, CountUp, Skeleton, StatusPanel, aqi,
+                            Topbar (search ⌘F, share, profile), AlertsMenu (bell dropdown), AccountMenu, ThemeToggle, nav, Logo
+    ui/                     usePopover (closes on Escape / outside click), Card, PageHeader (+ pill button styles), Segmented, CountUp, Skeleton, StatusPanel, aqi,
                             Unit (plain-language measurement labels visible beside values)
+  proxy.ts                  per-request CSP nonce for every page (Next 16 proxy)
   lib/
     types.ts                shared domain types (AirSnapshot, HourlyPoint, Weather…)
     air/                    providers (openMeteo, google, mock), service (cache + fallbacks + alignCurrentHour),
@@ -133,15 +136,18 @@ src/
     impact/                 constants (sourced), exposure (indoor mass-balance + dose), catalogue (11 actions), evaluate
     ai/                     gemini client, prompts, schemas, context, plan, chat, fallback (rule plan, slots, times),
                             plainText (markdown stripper incl. streaming)
-    firebase/               config, client, auth, sync (anonymous session + reconcile), repo, dayRecord, hooks
+    firebase/               config, client, auth, sync (anonymous session + reconcile), status (cloud status store),
+                            errors (plain-language Firebase errors), repo, dayRecord, hooks
     profile/                schema (zod + DEMO_PROFILE), store (localStorage stores, useProfile, account owner),
                             wizard (steps, validateStep, firstProblem, freshDraft, newMember)
-    security/               rateLimit, http (same-origin, body cap, content-type, JSON errors)
+    security/               rateLimit, http (same-origin, body cap, content-type, JSON errors), csp (nonce policy)
+    plan/groups.ts          groupBySlot, countDone
+    log.ts                  the only console writer (logWarn / logError)
     useAir.ts usePlan.ts    client hooks
   i18n/                     dict.ts (English + Hindi strings), useT
 tests/
-  unit/                     Vitest suites (247 tests)
-  e2e/app.spec.ts           35 Playwright flows incl. a keyboard-only journey and axe on 9 pages × 2 themes; seedHousehold() pre-saves a household
+  unit/                     Vitest suites (291 tests); screens.test.tsx renders every page in the app shell against the real API routes
+  e2e/app.spec.ts           36 Playwright flows incl. a keyboard-only journey and axe on 9 pages × 2 themes; seedHousehold() pre-saves a household
   fixtures.ts setup.ts
 docs/
   PRD.md                    research, PRD, roadmap and plan
@@ -189,11 +195,12 @@ firestore.rules firestore.indexes.json firebase.json Dockerfile
 **Security**
 - Keys stay server-side; only `NEXT_PUBLIC_FIREBASE_*` reach the browser.
 - API routes use `enforceRateLimit` (air 60/min, AI 12/min), same-origin checks, a 16 KB body cap and content-type checks (`lib/security/http.ts`).
-- The CSP in `next.config.ts` lists exact origins. Add a new browser-side origin there, but prefer server-side fetches.
+- The page CSP is built per request in `src/lib/security/csp.ts` and set by `src/proxy.ts` with a fresh nonce; never add `'unsafe-inline'` to `script-src` (give inline scripts the nonce from `headers().get("x-nonce")`). It lists exact origins: add a new browser-side origin there, but prefer server-side fetches.
+- Log through `logWarn` / `logError` in `lib/log.ts` (trimmed, scoped, silent in tests); `no-console` is an error everywhere else. Never log keys, request bodies or household data.
 - Firestore rules: owner-only access, field allow-lists, server timestamps, deny-all at the end.
 - Keep four-decimal air lookup coordinates in the device's profile. Round coordinates to two decimals for Firestore sync, and to three decimals (~110 m) for the reverse place-name lookup so the exact village or neighbourhood is named, not the next one over.
 
-**Accessibility (WCAG 2.1 AA, enforced by axe in e2e)**
+**Accessibility (WCAG 2.2 AA, enforced by axe in e2e)**
 - Colour never carries meaning alone: give every chart mark an accessible name and a legend in words.
 - Use real buttons, checkboxes and labels; `role="radiogroup"` for segmented controls; visible focus rings.
 - Respect `prefers-reduced-motion` (the global rule in `globals.css` disables animations; `CountUp` jumps to the final value).

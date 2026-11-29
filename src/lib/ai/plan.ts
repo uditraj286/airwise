@@ -7,6 +7,7 @@ import { CATALOGUE, type ActionId } from "@/lib/impact/catalogue";
 import { evaluatePlan, type ActionImpact, type PlanImpact } from "@/lib/impact/evaluate";
 import type { Profile } from "@/lib/profile/schema";
 import type { AirSnapshot } from "@/lib/types";
+import { errorMessage, logWarn } from "@/lib/log";
 
 export interface PlanItem {
   actionId: ActionId;
@@ -81,7 +82,7 @@ async function askGemini(
         if (clean.items.length > 0) return { plan: clean, model };
       }
     } catch (err) {
-      console.warn(`Gemini plan via ${model} failed:`, (err as Error).message.slice(0, 160));
+      logWarn("plan", `Gemini plan via ${model} failed: ${errorMessage(err)}`);
     }
   }
   return null;

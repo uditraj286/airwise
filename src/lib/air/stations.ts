@@ -127,26 +127,12 @@ export async function stationRows(
   }
 }
 
+/** The household's blended station reading, matched locally. The relay never receives the user's location. */
 export async function fetchStation(
   location: AirSnapshot["location"],
   refresh = false,
   fetchImpl = fetch,
 ): Promise<StationReading | undefined> {
-  // Download the public national feed and match locally. The relay receives no user location.
-  if (location.lat < 6 || location.lat > 38 || location.lon < 68 || location.lon > 98) return;
-  try {
-    let rows = refresh ? undefined : cache.get("india");
-    if (!rows) {
-      const response = await fetchImpl("https://api.dharun.dev/v1/air-quality", {
-        cache: "no-store",
-        signal: AbortSignal.timeout(3000),
-      });
-      if (!response.ok) return;
-      rows = Feed.parse(await response.json()).data;
-      cache.set("india", rows);
-    }
-    return nearestStation(rows, location);
-  } catch {
-    return undefined;
-  }
+  const rows = await stationRows(location, refresh, fetchImpl);
+  return rows.length ? nearestStation(rows, location) : undefined;
 }

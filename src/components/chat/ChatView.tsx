@@ -164,17 +164,20 @@ export function ChatView() {
           </ul>
         </div>
       ) : (
-        <ol className="flex flex-1 flex-col gap-6 py-4" aria-label="Conversation" aria-busy={busy}>
-          {turns.map((turn, i) => (
-            <ChatMessage
-              key={i}
-              turn={turn}
-              streaming={busy && i === turns.length - 1}
-              isLast={i === turns.length - 1}
-              onRetry={retry}
-            />
-          ))}
-        </ol>
+        // A polite live log: screen readers read the finished answer once streaming ends (aria-busy).
+        <div role="log" aria-label="Conversation" aria-live="polite" aria-busy={busy} className="flex flex-1">
+          <ol className="flex flex-1 flex-col gap-6 py-4">
+            {turns.map((turn, i) => (
+              <ChatMessage
+                key={i}
+                turn={turn}
+                streaming={busy && i === turns.length - 1}
+                isLast={i === turns.length - 1}
+                onRetry={retry}
+              />
+            ))}
+          </ol>
+        </div>
       )}
       <div ref={endRef} />
 

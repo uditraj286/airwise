@@ -4,6 +4,7 @@ import { TtlCache } from "@/lib/air/cache";
 import { reverseGeocode } from "@/lib/air/place";
 import { GeocodeQuerySchema, ReverseGeocodeQuerySchema } from "@/lib/ai/schemas";
 import { enforceRateLimit, jsonError, limiters, validationError } from "@/lib/security/http";
+import { errorMessage, logError } from "@/lib/log";
 
 const Result = z.object({
   results: z
@@ -85,7 +86,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     cache.set(key, places);
     return NextResponse.json(places, { headers: { "Cache-Control": "public, max-age=86400" } });
   } catch (err) {
-    console.error("Geocoding failed:", (err as Error).message);
+    logError("geocode", `Geocoding failed: ${errorMessage(err)}`);
     return jsonError(502, "Location search is unavailable right now.");
   }
 }
